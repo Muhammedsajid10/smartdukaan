@@ -1,3 +1,4 @@
+import { DEMO_TODAY } from '@/lib/constants'
 import { isDemoToday, roundMoney } from '@/lib/format'
 import type { Customer, LedgerEntry, Product, Purchase, Sale, ShopBooks } from '@/types/domain'
 
@@ -226,7 +227,7 @@ export function creditStatus(shop: ShopBooks, customerId: string) {
 
 export function chartDays(shop: ShopBooks) {
   const today = todaySalesTotal(shop)
-  return [...shop.history, { date: '2026-10-19', total: today }]
+  return [...shop.history, { date: DEMO_TODAY, total: today }]
 }
 
 export function dayClosedMessage() {

@@ -1,27 +1,34 @@
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { LoadingBlock } from '@/components/shared/common'
 import { useAuth } from '@/context/auth-context'
 import { DemoStoreProvider } from '@/context/demo-store'
 import { AppLayout } from '@/layouts/app-layout'
-import { AiInventoryPage } from '@/pages/ai-inventory-page'
-import { CustomerDetailPage } from '@/pages/customer-detail-page'
-import { CustomersPage } from '@/pages/customers-page'
-import { DailyClosingPage } from '@/pages/daily-closing-page'
-import { DashboardPage } from '@/pages/dashboard-page'
-import { DeniedPage } from '@/pages/denied-page'
-import { ExpensesPage } from '@/pages/expenses-page'
-import { LoginPage } from '@/pages/login-page'
-import { NotFoundPage } from '@/pages/not-found-page'
-import { OnlineTransferPage } from '@/pages/online-transfer-page'
-import { PosPage } from '@/pages/pos-page'
-import { ProductDetailPage } from '@/pages/product-detail-page'
-import { ProductsPage } from '@/pages/products-page'
-import { PurchasesPage } from '@/pages/purchases-page'
-import { RechargePage } from '@/pages/recharge-page'
-import { ReportsPage } from '@/pages/reports-page'
-import { ServicesPage } from '@/pages/services-page'
-import { SettingsPage } from '@/pages/settings-page'
-import { StockCountPage } from '@/pages/stock-count-page'
 import type { Role } from '@/types/domain'
+
+const AiInventoryPage = lazy(() => import('@/pages/ai-inventory-page').then((module) => ({ default: module.AiInventoryPage })))
+const CustomerDetailPage = lazy(() => import('@/pages/customer-detail-page').then((module) => ({ default: module.CustomerDetailPage })))
+const CustomersPage = lazy(() => import('@/pages/customers-page').then((module) => ({ default: module.CustomersPage })))
+const DailyClosingPage = lazy(() => import('@/pages/daily-closing-page').then((module) => ({ default: module.DailyClosingPage })))
+const DashboardPage = lazy(() => import('@/pages/dashboard-page').then((module) => ({ default: module.DashboardPage })))
+const DeniedPage = lazy(() => import('@/pages/denied-page').then((module) => ({ default: module.DeniedPage })))
+const ExpensesPage = lazy(() => import('@/pages/expenses-page').then((module) => ({ default: module.ExpensesPage })))
+const LoginPage = lazy(() => import('@/pages/login-page').then((module) => ({ default: module.LoginPage })))
+const NotFoundPage = lazy(() => import('@/pages/not-found-page').then((module) => ({ default: module.NotFoundPage })))
+const OnlineTransferPage = lazy(() => import('@/pages/online-transfer-page').then((module) => ({ default: module.OnlineTransferPage })))
+const PosPage = lazy(() => import('@/pages/pos-page').then((module) => ({ default: module.PosPage })))
+const ProductDetailPage = lazy(() => import('@/pages/product-detail-page').then((module) => ({ default: module.ProductDetailPage })))
+const ProductsPage = lazy(() => import('@/pages/products-page').then((module) => ({ default: module.ProductsPage })))
+const PurchasesPage = lazy(() => import('@/pages/purchases-page').then((module) => ({ default: module.PurchasesPage })))
+const RechargePage = lazy(() => import('@/pages/recharge-page').then((module) => ({ default: module.RechargePage })))
+const ReportsPage = lazy(() => import('@/pages/reports-page').then((module) => ({ default: module.ReportsPage })))
+const ServicesPage = lazy(() => import('@/pages/services-page').then((module) => ({ default: module.ServicesPage })))
+const SettingsPage = lazy(() => import('@/pages/settings-page').then((module) => ({ default: module.SettingsPage })))
+const StockCountPage = lazy(() => import('@/pages/stock-count-page').then((module) => ({ default: module.StockCountPage })))
+
+function RouteSuspense({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<LoadingBlock />}>{children}</Suspense>
+}
 
 function RequireAuth() {
   const { user } = useAuth()
@@ -38,29 +45,44 @@ function RequireRole({ allow }: { allow: Role[] }) {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/login"
+        element={
+          <RouteSuspense>
+            <LoginPage />
+          </RouteSuspense>
+        }
+      />
       <Route element={<RequireAuth />}>
         <Route element={<DemoStoreProvider />}>
           <Route element={<AppLayout />}>
-            <Route index element={<DashboardPage />} />
-            <Route path="pos" element={<PosPage />} />
-            <Route path="ai-inventory" element={<AiInventoryPage />} />
-            <Route path="products" element={<ProductsPage />} />
-            <Route path="products/:productId" element={<ProductDetailPage />} />
-            <Route path="purchases" element={<PurchasesPage />} />
-            <Route path="stock-count" element={<StockCountPage />} />
-            <Route path="recharge" element={<RechargePage />} />
-            <Route path="online-transfer" element={<OnlineTransferPage />} />
-            <Route path="customers" element={<CustomersPage />} />
-            <Route path="customers/:customerId" element={<CustomerDetailPage />} />
-            <Route path="services" element={<ServicesPage />} />
-            <Route path="daily-closing" element={<DailyClosingPage />} />
-            <Route element={<RequireRole allow={['owner']} />}>
-              <Route path="expenses" element={<ExpensesPage />} />
-              <Route path="reports" element={<ReportsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
+            <Route
+              element={
+                <RouteSuspense>
+                  <Outlet />
+                </RouteSuspense>
+              }
+            >
+              <Route index element={<DashboardPage />} />
+              <Route path="pos" element={<PosPage />} />
+              <Route path="ai-inventory" element={<AiInventoryPage />} />
+              <Route path="products" element={<ProductsPage />} />
+              <Route path="products/:productId" element={<ProductDetailPage />} />
+              <Route path="purchases" element={<PurchasesPage />} />
+              <Route path="stock-count" element={<StockCountPage />} />
+              <Route path="recharge" element={<RechargePage />} />
+              <Route path="online-transfer" element={<OnlineTransferPage />} />
+              <Route path="customers" element={<CustomersPage />} />
+              <Route path="customers/:customerId" element={<CustomerDetailPage />} />
+              <Route path="services" element={<ServicesPage />} />
+              <Route path="daily-closing" element={<DailyClosingPage />} />
+              <Route element={<RequireRole allow={['owner']} />}>
+                <Route path="expenses" element={<ExpensesPage />} />
+                <Route path="reports" element={<ReportsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+              </Route>
+              <Route path="*" element={<NotFoundPage />} />
             </Route>
-            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
       </Route>

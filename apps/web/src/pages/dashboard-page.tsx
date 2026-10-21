@@ -12,6 +12,7 @@ import {
 } from '@/components/shared/common'
 import { useDemoStore } from '@/context/demo-store'
 import { useAuth } from '@/context/auth-context'
+import { DEMO_TODAY, addIsoDays } from '@/lib/constants'
 import { formatINR, formatWhen, greeting } from '@/lib/format'
 import { attentionItems, cashSummary, chartDays, isLowStock, recentActivity, todaySalesTotal, totalDues } from '@/lib/metrics'
 import { useInitialLoad } from '@/hooks/use-initial-load'
@@ -31,7 +32,7 @@ export function DashboardPage() {
   const low = shop.products.filter((product) => isLowStock(product, threshold)).length
   const cash = cashSummary(shop)
   const attention = attentionItems(shop, threshold)
-  const activity = recentActivity(shop).filter((row) => row.at.slice(0, 10) >= '2026-10-18')
+  const activity = recentActivity(shop).filter((row) => row.at.slice(0, 10) >= addIsoDays(DEMO_TODAY, -1))
   const firstName = user?.name.split(' ')[0] ?? 'there'
 
   if (loading) return <LoadingBlock />

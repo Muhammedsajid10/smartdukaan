@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { readStorage, storageKeys, writeStorage } from '@/lib/storage'
+import { storageKeys, writeStorage } from '@/lib/storage'
 
 type Theme = 'dark' | 'light'
 
@@ -38,9 +38,4 @@ export function useTheme() {
   const value = useContext(ThemeContext)
   if (!value) throw new Error('useTheme must be used inside ThemeProvider')
   return value
-}
-
-export function storedTheme(): Theme {
-  const saved = readStorage(storageKeys.theme)
-  return saved === 'light' ? 'light' : 'dark'
 }
