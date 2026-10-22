@@ -125,7 +125,7 @@ export function ReportsPage() {
           )}
         </TabsContent>
         <TabsContent value="credit">
-          <p className="mb-3 text-xs text-muted-foreground">This is the current due snapshot. The date filter does not change it.</p>
+          <p className="mb-3 text-[13px] text-muted-foreground">This is the current due snapshot. The date filter does not change it.</p>
           {dues.length === 0 ? (
             <EmptyState title="No outstanding credit" body="Every sample customer is clear." />
           ) : (
@@ -137,14 +137,14 @@ export function ReportsPage() {
           )}
         </TabsContent>
         <TabsContent value="stock">
-          <p className="mb-3 text-xs text-muted-foreground">Current sample stock. The date filter does not change it.</p>
+          <p className="mb-3 text-[13px] text-muted-foreground">Current sample stock. The date filter does not change it.</p>
           <Table className="stack-rows">
             <TableHeader>
               <TableRow>
                 <TableHead>Product</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Qty</TableHead>
-                <TableHead>Stock value</TableHead>
+                <TableHead className="text-right">Qty</TableHead>
+                <TableHead className="text-right">Stock value</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -152,15 +152,15 @@ export function ReportsPage() {
                 <TableRow key={product.id}>
                   <TableCell label="Product">{product.name}</TableCell>
                   <TableCell label="Status"><StatusBadge status={product.stockStatus} /></TableCell>
-                  <TableCell label="Qty">{product.stockQty ?? '—'}</TableCell>
-                  <TableCell label="Stock value">
+                  <TableCell label="Qty" className="text-right">{product.stockQty ?? '—'}</TableCell>
+                  <TableCell label="Stock value" className="text-right">
                     {product.stockQty !== null && product.costPrice !== null ? formatINR(product.stockQty * product.costPrice) : '—'}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-2 text-[13px] text-muted-foreground">
             Purchases in range are not listed here. Latest bill total{' '}
             {shop.purchases[0] ? formatINR(purchaseTotal(shop.purchases[0])) : '—'}.
           </p>
@@ -170,13 +170,19 @@ export function ReportsPage() {
   )
 }
 
+function isNumericColumn(header: string) {
+  return /qty|amount|total|due|value|fee|price/i.test(header)
+}
+
 function ReportTable({ headers, rows, total }: { headers: string[]; rows: string[][]; total?: string }) {
   return (
     <Table className="stack-rows">
       <TableHeader>
         <TableRow>
           {headers.map((header) => (
-            <TableHead key={header}>{header}</TableHead>
+            <TableHead key={header} className={isNumericColumn(header) ? 'text-right' : undefined}>
+              {header}
+            </TableHead>
           ))}
         </TableRow>
       </TableHeader>
@@ -184,7 +190,11 @@ function ReportTable({ headers, rows, total }: { headers: string[]; rows: string
         {rows.map((row, index) => (
           <TableRow key={`${row[0]}-${index}`}>
             {row.map((cell, cellIndex) => (
-              <TableCell key={`${headers[cellIndex]}-${cell}`} label={headers[cellIndex]}>
+              <TableCell
+                key={`${headers[cellIndex]}-${cell}`}
+                label={headers[cellIndex]}
+                className={isNumericColumn(headers[cellIndex]) ? 'text-right' : undefined}
+              >
                 {cell}
               </TableCell>
             ))}
@@ -196,9 +206,9 @@ function ReportTable({ headers, rows, total }: { headers: string[]; rows: string
               Total
             </TableCell>
             {headers.slice(1, -1).map((header) => (
-              <TableCell key={header} label={header} />
+              <TableCell key={header} label={header} className={isNumericColumn(header) ? 'text-right' : undefined} />
             ))}
-            <TableCell label={headers[headers.length - 1]} className="font-semibold">
+            <TableCell label={headers[headers.length - 1]} className="text-right font-semibold">
               {total}
             </TableCell>
           </TableRow>

@@ -7,6 +7,7 @@ import { isEmail } from '@/lib/format'
 import { useAuth } from '@/context/auth-context'
 import { useDemoAction } from '@/hooks/use-demo-action'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
+import { BrandMark } from '@/components/layout/sidebar'
 import { Field, TextField } from '@/components/shared/common'
 import { Input } from '@/components/ui/input'
 
@@ -42,22 +43,20 @@ export function LoginPage() {
       <div className="absolute top-4 right-4">
         <ThemeToggle />
       </div>
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-sm">
+      <div className="w-full max-w-[26rem] rounded-xl border border-border bg-card p-6 shadow-overlay sm:p-8">
         <div className="mb-6 flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground">
-            SD
-          </span>
+          <BrandMark className="size-10 text-sm" />
           <div>
-            <h1 className="text-xl font-semibold">Sign in</h1>
+            <h1 className="text-xl font-semibold tracking-[-0.02em]">Sign in</h1>
             <p className="text-sm text-muted-foreground">SmartDukaan sample shop</p>
           </div>
         </div>
-        <p className="mb-4 text-sm text-muted-foreground">
+        <p className="mb-5 text-sm leading-6 text-muted-foreground">
           This checks the sample accounts on this page. It does not contact a server and it is not real authentication.
         </p>
         <form className="grid gap-4" onSubmit={onSubmit} noValidate>
           {errors.form ? (
-            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">
               {errors.form}
             </p>
           ) : null}
@@ -84,7 +83,7 @@ export function LoginPage() {
               />
               <button
                 type="button"
-                className="absolute inset-y-0 right-0 rounded-md px-3 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="absolute inset-y-0 right-0 rounded-md px-3 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword((value) => !value)}
@@ -98,7 +97,7 @@ export function LoginPage() {
             {pending ? 'Checking demo account…' : 'Sign in'}
           </Button>
         </form>
-        <div className="mt-6 rounded-md border border-border bg-background p-3 text-sm">
+        <div className="mt-6 rounded-lg border border-border bg-muted/50 p-3 text-sm">
           <p className="font-medium">Sample accounts</p>
           <p className="mt-1 text-muted-foreground">Password for both: {DEMO_PASSWORD}</p>
           <div className="mt-3 flex flex-wrap gap-2">

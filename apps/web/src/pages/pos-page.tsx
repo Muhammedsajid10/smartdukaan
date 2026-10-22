@@ -1,6 +1,7 @@
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { controlClass } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -177,7 +178,7 @@ export function PosPage() {
       <ClosedDayBanner />
       <DemoNote>Completing a sale updates this demo session only. The receipt is not a tax invoice.</DemoNote>
       {error ? (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+        <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">
           {error}
         </p>
       ) : null}
@@ -203,7 +204,7 @@ export function PosPage() {
                   <button
                     type="button"
                     onClick={() => addProduct(product.id)}
-                    className="flex w-full items-center justify-between gap-3 rounded-md border border-border px-3 py-3 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-3 text-left transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <span>
                       <span className="block text-sm font-medium">{product.name}</span>
@@ -240,8 +241,13 @@ export function PosPage() {
                       {!line.verified ? ' · stock will not be reduced' : ''}
                     </p>
                   </div>
-                  <button type="button" aria-label={`Remove ${line.name}`} onClick={() => setCart((current) => current.filter((item) => item.productId !== line.productId))}>
-                    <Trash2 className="size-4 text-muted-foreground" />
+                  <button
+                    type="button"
+                    aria-label={`Remove ${line.name}`}
+                    className="rounded-md p-1.5 text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    onClick={() => setCart((current) => current.filter((item) => item.productId !== line.productId))}
+                  >
+                    <Trash2 className="size-4" />
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -333,7 +339,7 @@ export function PosPage() {
                 </label>
                 <select
                   id="pos-customer"
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                  className={controlClass}
                   value={customerId}
                   onChange={(event) => setCustomerId(event.target.value)}
                 >

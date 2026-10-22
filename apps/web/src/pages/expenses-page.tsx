@@ -96,7 +96,7 @@ export function ExpensesPage() {
           </div>
         </CardContent>
       </Card>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid items-end gap-3 md:grid-cols-3">
         <div>
           <label className="sr-only" htmlFor="expense-search">Search expenses</label>
           <Input id="expense-search" placeholder="Search description" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -121,7 +121,9 @@ export function ExpensesPage() {
           ]}
         />
       </div>
-      <p className="text-sm">Filtered total <Money value={total} /></p>
+      <p className="text-sm text-muted-foreground">
+        Filtered total <span className="font-semibold text-foreground"><Money value={total} /></span>
+      </p>
       {rows.length === 0 ? (
         <EmptyState title="No expenses" body="Nothing matches these filters." />
       ) : (
@@ -132,7 +134,7 @@ export function ExpensesPage() {
               <TableHead>Category</TableHead>
               <TableHead>Description</TableHead>
               <TableHead>Source</TableHead>
-              <TableHead>Amount</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -145,7 +147,7 @@ export function ExpensesPage() {
                   {row.demo ? ' · Demo' : ''}
                 </TableCell>
                 <TableCell label="Source">{row.source}</TableCell>
-                <TableCell label="Amount"><Money value={row.amount} /></TableCell>
+                <TableCell label="Amount" className="text-right"><Money value={row.amount} /></TableCell>
               </TableRow>
             ))}
           </TableBody>

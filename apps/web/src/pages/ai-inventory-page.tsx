@@ -152,7 +152,7 @@ export function AiInventoryPage() {
         This demo reads quantity, name, and price from each line. It is not a live model, and confirming does not write to a database.
       </DemoNote>
       {error ? (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+        <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">
           {error}
         </p>
       ) : null}

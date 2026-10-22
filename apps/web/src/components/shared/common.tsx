@@ -34,16 +34,16 @@ export function PageHeader({
   }, [title])
 
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {breadcrumbs ? (
-          <nav aria-label="Breadcrumb" className="mb-1">
-            <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+          <nav aria-label="Breadcrumb" className="mb-2">
+            <ol className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
               {breadcrumbs.map((item, index) => (
-                <li key={`${item.label}-${index}`} className="flex items-center gap-1">
+                <li key={`${item.label}-${index}`} className="flex items-center gap-1.5">
                   {index > 0 ? <span aria-hidden="true">/</span> : null}
                   {item.to ? (
-                    <Link className="hover:text-foreground" to={item.to}>
+                    <Link className="transition-colors duration-150 hover:text-foreground" to={item.to}>
                       {item.label}
                     </Link>
                   ) : (
@@ -54,10 +54,10 @@ export function PageHeader({
             </ol>
           </nav>
         ) : null}
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {description ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
+        <h1 className="text-[34px] leading-none font-extrabold tracking-[-0.03em]">{title}</h1>
+        {description ? <p className="mt-2 max-w-3xl text-[15px] leading-6 text-muted-foreground">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   )
 }
@@ -80,11 +80,11 @@ export function Field({
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {error ? (
-        <p id={`${htmlFor}-error`} className="text-xs text-destructive" role="alert">
+        <p id={`${htmlFor}-error`} className="text-[13px] leading-5 text-destructive" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${htmlFor}-hint`} className="text-xs text-muted-foreground">
+        <p id={`${htmlFor}-hint`} className="text-[13px] leading-5 text-muted-foreground">
           {hint}
         </p>
       ) : null}
@@ -170,18 +170,18 @@ export function StatusBadge({ status }: { status: keyof typeof statusMap }) {
 
 export function EmptyState({ title, body }: { title: string; body: string }) {
   return (
-    <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center">
-      <p className="font-medium">{title}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+    <div className="rounded-card border border-dashed border-border bg-card px-6 py-12 text-center">
+      <p className="text-sm font-medium">{title}</p>
+      <p className="mx-auto mt-1 max-w-md text-sm leading-5 text-muted-foreground">{body}</p>
     </div>
   )
 }
 
 export function ErrorState({ title, body }: { title: string; body: string }) {
   return (
-    <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-6">
-      <p className="font-medium">{title}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+    <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-4">
+      <p className="text-sm font-medium">{title}</p>
+      <p className="mt-1 text-sm leading-5 text-muted-foreground">{body}</p>
     </div>
   )
 }
@@ -190,8 +190,9 @@ export function LoadingBlock({ label = 'Loading sample data' }: { label?: string
   return (
     <div role="status" className="grid gap-3" aria-live="polite">
       <span className="sr-only">{label}</span>
-      <div className="h-16 animate-pulse rounded-lg bg-card" />
-      <div className="h-40 animate-pulse rounded-lg bg-card" />
+      <div className="h-8 w-56 max-w-full animate-pulse rounded-md bg-muted" />
+      <div className="h-4 w-80 max-w-full animate-pulse rounded-md bg-muted" />
+      <div className="h-44 animate-pulse rounded-lg border border-border bg-card shadow-card" />
     </div>
   )
 }
@@ -199,21 +200,21 @@ export function LoadingBlock({ label = 'Loading sample data' }: { label?: string
 export function DemoNote({ children }: { children: ReactNode }) {
   const { data } = useDemoStore()
   if (!data.preferences.showDemoHints) return null
-  return <p className="text-xs text-muted-foreground">{children}</p>
+  return <p className="text-[13px] leading-5 text-muted-foreground">{children}</p>
 }
 
 export function ClosedDayBanner() {
   const { shop } = useDemoStore()
   if (!shop.cash.closed) return null
   return (
-    <p role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+    <p role="status" className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm">
       This demo day is closed. Reopen it from Daily Closing before recording more money movement.
     </p>
   )
 }
 
 export function Money({ value }: { value: number }) {
-  return <span className="tabular-nums">{formatINR(value)}</span>
+  return <span className="tabular-nums tracking-tight">{formatINR(value)}</span>
 }
 
 export function PaginationBar({
@@ -229,7 +230,7 @@ export function PaginationBar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[13px] text-muted-foreground">
         {total} item{total === 1 ? '' : 's'}
         {pageCount > 1 ? ` · page ${page} of ${pageCount}` : ''}
       </p>
@@ -260,8 +261,8 @@ export function ChoiceGroup<T extends string>({
 }) {
   return (
     <fieldset>
-      <legend className="mb-1.5 text-sm font-medium">{label}</legend>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
+      <legend className="mb-2 text-[13px] font-medium">{label}</legend>
+      <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label={label}>
         {options.map((option) => {
           const selected = option.value === value
           return (
@@ -272,8 +273,8 @@ export function ChoiceGroup<T extends string>({
               aria-checked={selected}
               onClick={() => onChange(option.value)}
               className={cn(
-                'min-h-10 rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring',
-                selected ? 'border-primary bg-primary/15 text-primary' : 'border-border hover:bg-accent',
+                'min-h-9 rounded-md px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                selected ? 'bg-card font-medium text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {option.label}
@@ -312,7 +313,7 @@ export function ConfirmDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {children}
-        <p className="text-xs text-muted-foreground">{DEMO_SAVE_NOTE}</p>
+        <p className="text-[13px] leading-5 text-muted-foreground">{DEMO_SAVE_NOTE}</p>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             Cancel
@@ -329,27 +330,35 @@ export function ConfirmDialog({
 export function SalesChart({ days }: { days: { date: string; total: number }[] }) {
   const max = Math.max(...days.map((day) => day.total), 1)
   return (
-    <div className="flex h-36 items-end gap-2" role="img" aria-label="Sample sales for the last seven shop days">
-      {days.map((day) => (
-        <div key={day.date} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1">
-          <div
-            className="rounded-sm bg-primary/80"
-            style={{ height: `${Math.max(6, (day.total / max) * 100)}%` }}
-            title={`${formatDate(day.date)} ${formatINR(day.total)}`}
-          />
-          <span className="text-center text-[10px] text-muted-foreground">{day.date.slice(8)}</span>
-        </div>
-      ))}
+    <div role="img" aria-label="Sample sales for the last seven shop days">
+      <div className="flex h-32 items-end gap-2.5">
+        {days.map((day) => (
+          <div key={day.date} className="flex h-full min-w-0 flex-1 items-end">
+            <div
+              className="w-full rounded-t-md bg-primary/90"
+              style={{ height: `${Math.max(6, (day.total / max) * 100)}%` }}
+              title={`${formatDate(day.date)} ${formatINR(day.total)}`}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2.5">
+        {days.map((day) => (
+          <span key={day.date} className="min-w-0 flex-1 text-center text-xs tabular-nums text-muted-foreground">
+            {day.date.slice(8)}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }
 
 export function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+    <div className="flex min-h-40 flex-col rounded-card border border-border bg-card p-6">
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <p className="mt-auto pt-3 text-[30px] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{value}</p>
+      {hint ? <p className="mt-2 text-[12.5px] leading-5 text-subtle">{hint}</p> : null}
     </div>
   )
 }

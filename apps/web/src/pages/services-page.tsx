@@ -147,7 +147,7 @@ export function ServicesPage() {
           </Card>
           <ul className="grid gap-3">
             {shop.jobs.map((job) => (
-              <li key={job.id} className="rounded-lg border border-border bg-card p-4">
+              <li key={job.id} className="rounded-card border border-border bg-card p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-medium">{job.device}</p>

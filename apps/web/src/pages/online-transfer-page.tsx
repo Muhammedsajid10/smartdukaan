@@ -153,8 +153,8 @@ export function OnlineTransferPage() {
                 <TableRow>
                   <TableHead>When</TableHead>
                   <TableHead>Customer</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Fee</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="text-right">Fee</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -163,8 +163,8 @@ export function OnlineTransferPage() {
                   <TableRow key={row.id}>
                     <TableCell label="When">{formatWhen(row.at)}</TableCell>
                     <TableCell label="Customer">{row.customerName}</TableCell>
-                    <TableCell label="Amount"><Money value={row.amount} /></TableCell>
-                    <TableCell label="Fee"><Money value={row.serviceCharge} /></TableCell>
+                    <TableCell label="Amount" className="text-right"><Money value={row.amount} /></TableCell>
+                    <TableCell label="Fee" className="text-right"><Money value={row.serviceCharge} /></TableCell>
                     <TableCell label="Status">
                       <StatusBadge status={row.status} />
                       {row.status === 'pending' ? (

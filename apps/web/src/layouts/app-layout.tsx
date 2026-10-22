@@ -19,11 +19,11 @@ export function AppLayout() {
         Skip to content
       </a>
       <div className="flex min-h-svh">
-        <Sidebar className="sticky top-0 hidden h-svh lg:flex" />
+        <Sidebar className="sticky top-0 hidden h-svh min-[860px]:flex" />
         <div className="flex min-w-0 flex-1 flex-col">
           <Header onMenu={() => setOpen(true)} />
-          <main id="main" tabIndex={-1} className="flex-1 px-4 py-5 pb-24 outline-none lg:px-6 lg:pb-8">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
+          <main id="main" tabIndex={-1} className="flex-1 px-4 py-6 pb-24 outline-none min-[560px]:px-8 min-[560px]:py-8 min-[860px]:pb-8">
+            <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-6">
               <Outlet />
             </div>
           </main>

@@ -145,7 +145,7 @@ export function PurchasesPage() {
                 <TableHead>Supplier</TableHead>
                 <TableHead>When</TableHead>
                 <TableHead>Source</TableHead>
-                <TableHead>Total</TableHead>
+                <TableHead className="text-right">Total</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -158,7 +158,7 @@ export function PurchasesPage() {
                   <TableCell label="Supplier">{purchase.supplier}</TableCell>
                   <TableCell label="When">{formatWhen(purchase.at)}</TableCell>
                   <TableCell label="Source">{purchase.source}</TableCell>
-                  <TableCell label="Total">
+                  <TableCell label="Total" className="text-right">
                     <Money value={purchaseTotal(purchase)} />
                   </TableCell>
                 </TableRow>

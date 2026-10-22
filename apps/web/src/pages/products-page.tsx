@@ -167,7 +167,7 @@ export function ProductsPage() {
         }
       />
       <DemoNote>Search and edits apply to this sample shop only.</DemoNote>
-      <div className="grid gap-3 md:grid-cols-[1fr_180px_180px]">
+      <div className="grid items-end gap-3 md:grid-cols-[1fr_180px_180px]">
         <div className="relative">
           <label className="sr-only" htmlFor="product-search">
             Search products
@@ -218,9 +218,9 @@ export function ProductsPage() {
               <TableHead>Product</TableHead>
               <TableHead>SKU</TableHead>
               <TableHead>Category</TableHead>
-              <TableHead>Cost</TableHead>
-              <TableHead>Selling</TableHead>
-              <TableHead>Stock</TableHead>
+              <TableHead className="text-right">Cost</TableHead>
+              <TableHead className="text-right">Selling</TableHead>
+              <TableHead className="text-right">Stock</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Actions</TableHead>
             </TableRow>
@@ -235,11 +235,11 @@ export function ProductsPage() {
                 </TableCell>
                 <TableCell label="SKU">{product.sku}</TableCell>
                 <TableCell label="Category">{product.category}</TableCell>
-                <TableCell label="Cost">{product.costPrice === null ? '—' : <Money value={product.costPrice} />}</TableCell>
-                <TableCell label="Selling">
+                <TableCell label="Cost" className="text-right">{product.costPrice === null ? '—' : <Money value={product.costPrice} />}</TableCell>
+                <TableCell label="Selling" className="text-right">
                   {product.sellingPrice === null ? '—' : <Money value={product.sellingPrice} />}
                 </TableCell>
-                <TableCell label="Stock">{product.stockQty === null ? 'Unknown' : product.stockQty}</TableCell>
+                <TableCell label="Stock" className="text-right">{product.stockQty === null ? 'Unknown' : product.stockQty}</TableCell>
                 <TableCell label="Status">
                   <StatusBadge status={product.stockStatus} />
                   {isLowStock(product, data.preferences.lowStockThreshold) ? (

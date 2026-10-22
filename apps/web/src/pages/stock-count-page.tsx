@@ -76,8 +76,8 @@ export function StockCountPage() {
                     type="button"
                     onClick={() => setProductId(item.id)}
                     className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm',
-                      item.id === productId ? 'border-primary bg-primary/10' : 'border-border',
+                      'flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                      item.id === productId ? 'border-primary bg-primary/10 font-medium' : 'border-border hover:bg-accent',
                     )}
                   >
                     <span>{item.name}</span>

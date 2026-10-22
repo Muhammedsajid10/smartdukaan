@@ -60,8 +60,8 @@ export function CustomersPage() {
         }
       />
       <DemoNote>A credit sale creates a due. Collecting it is a separate step and is not another sale.</DemoNote>
-      <p className="text-sm">
-        Total due <Money value={totalDues(shop)} />
+      <p className="text-sm text-muted-foreground">
+        Total due <span className="font-semibold text-foreground"><Money value={totalDues(shop)} /></span>
       </p>
       <label className="sr-only" htmlFor="customer-search">Search customers</label>
       <Input id="customer-search" placeholder="Search by name or mobile" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -73,7 +73,7 @@ export function CustomersPage() {
             <TableRow>
               <TableHead>Customer</TableHead>
               <TableHead>Mobile</TableHead>
-              <TableHead>Due</TableHead>
+              <TableHead className="text-right">Due</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -86,7 +86,7 @@ export function CustomersPage() {
                   </Link>
                 </TableCell>
                 <TableCell label="Mobile">{formatPhone(customer.phone)}</TableCell>
-                <TableCell label="Due"><Money value={due} /></TableCell>
+                <TableCell label="Due" className="text-right"><Money value={due} /></TableCell>
                 <TableCell label="Status">
                   <StatusBadge status={creditStatus(shop, customer.id)} />
                 </TableCell>

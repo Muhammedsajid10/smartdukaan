@@ -149,7 +149,7 @@ export function RechargePage() {
                   <TableHead>When</TableHead>
                   <TableHead>Customer</TableHead>
                   <TableHead>Provider</TableHead>
-                  <TableHead>Amount</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -162,7 +162,7 @@ export function RechargePage() {
                       <span className="block text-xs text-muted-foreground">{formatPhone(row.phone)}</span>
                     </TableCell>
                     <TableCell label="Provider">{row.provider}</TableCell>
-                    <TableCell label="Amount"><Money value={row.amount} /></TableCell>
+                    <TableCell label="Amount" className="text-right"><Money value={row.amount} /></TableCell>
                     <TableCell label="Status">
                       <StatusBadge status={row.status} />
                       {row.demo ? <span className="ml-2 text-xs">Demo</span> : null}

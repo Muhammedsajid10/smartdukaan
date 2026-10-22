@@ -119,8 +119,8 @@ export function CustomerDetailPage() {
                 <TableRow>
                   <TableHead>When</TableHead>
                   <TableHead>Entry</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Balance</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="text-right">Balance</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -131,8 +131,8 @@ export function CustomerDetailPage() {
                       {entry.description}
                       {entry.demo ? ' · Demo' : ''}
                     </TableCell>
-                    <TableCell label="Amount">{entry.amount > 0 ? '+' : ''}{formatINR(entry.amount)}</TableCell>
-                    <TableCell label="Balance"><Money value={entry.running} /></TableCell>
+                    <TableCell label="Amount" className="text-right">{entry.amount > 0 ? '+' : ''}{formatINR(entry.amount)}</TableCell>
+                    <TableCell label="Balance" className="text-right"><Money value={entry.running} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -144,7 +144,7 @@ export function CustomerDetailPage() {
             <CardTitle>Collect payment</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <p className="text-2xl font-semibold">
+            <p className="text-[1.625rem] leading-none font-semibold tracking-[-0.03em]">
               <Money value={due} />
             </p>
             <p className="text-sm text-muted-foreground">Total due. A collection is not a new sale.</p>

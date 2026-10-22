@@ -78,10 +78,10 @@ export function ProductDetailPage() {
           </>
         }
       />
-      <section className="grid gap-3 sm:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardHeader>
-            <CardTitle>Status</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground">Status</CardTitle>
           </CardHeader>
           <CardContent>
             <StatusBadge status={product.stockStatus} />
@@ -89,21 +89,21 @@ export function ProductDetailPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>On hand</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground">On hand</CardTitle>
           </CardHeader>
-          <CardContent>{product.stockQty === null ? 'Unknown' : product.stockQty}</CardContent>
+          <CardContent className="text-lg font-semibold tabular-nums">{product.stockQty === null ? 'Unknown' : product.stockQty}</CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Cost</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground">Cost</CardTitle>
           </CardHeader>
-          <CardContent>{product.costPrice === null ? '—' : <Money value={product.costPrice} />}</CardContent>
+          <CardContent className="text-lg font-semibold">{product.costPrice === null ? '—' : <Money value={product.costPrice} />}</CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Selling</CardTitle>
+            <CardTitle className="font-medium text-muted-foreground">Selling</CardTitle>
           </CardHeader>
-          <CardContent>{product.sellingPrice === null ? '—' : <Money value={product.sellingPrice} />}</CardContent>
+          <CardContent className="text-lg font-semibold">{product.sellingPrice === null ? '—' : <Money value={product.sellingPrice} />}</CardContent>
         </Card>
       </section>
       {rows.length === 0 ? (
@@ -114,7 +114,7 @@ export function ProductDetailPage() {
             <TableRow>
               <TableHead>When</TableHead>
               <TableHead>Event</TableHead>
-              <TableHead>Quantity</TableHead>
+              <TableHead className="text-right">Quantity</TableHead>
               <TableHead>Note</TableHead>
             </TableRow>
           </TableHeader>
@@ -123,7 +123,7 @@ export function ProductDetailPage() {
               <TableRow key={row.id}>
                 <TableCell label="When">{formatWhen(row.at)}</TableCell>
                 <TableCell label="Event">{row.label}</TableCell>
-                <TableCell label="Quantity">{row.change}</TableCell>
+                <TableCell label="Quantity" className="text-right">{row.change}</TableCell>
                 <TableCell label="Note">{row.note}</TableCell>
               </TableRow>
             ))}
