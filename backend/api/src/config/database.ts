@@ -1,22 +1,29 @@
-import mongoose from "mongoose" ;
+import mongoose from 'mongoose';
 
+const connectDB = async (): Promise<typeof mongoose> => {
+  const uri = process.env.MONGODB_URI;
 
-const connectDB = () : Promise(void) => {
-    try {
-         const uri = process.env.MONGODB_URI
-         if(!uri){
-            throw new Error("MnogodDB uri is missing ...")
+  if (!uri) {
+    throw new Error(
+      'MONGODB_URI is not defined. Add it to your .env file before starting the server.'
+    );
+  }
 
-            await mongoose.connect(uri)
+  try {
+    const connection = await mongoose.connect(uri, {
+      maxPoolSize: 10,
+    });
 
-            console.log("mongodb coonnected successfully");
-            
-         }
-    } catch (error:unknown) {
-        console.log("mongodb connection failed : ",error);
-        throw error
-        
-        
-    }
+    const { host, port, name } = connection.connection;
+    console.log(`MongoDB connected  →  ${host}:${port}/${name}`);
 
-}
+    return connection;
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    const safe = message.replace(/mongodb(\+srv)?:\/\/[^@]+@/gi, 'mongodb://<credentials>@');
+    console.error(`❌ MongoDB connection failed: ${safe}`);
+    throw error;
+  }
+};
+
+export default connectDB;
