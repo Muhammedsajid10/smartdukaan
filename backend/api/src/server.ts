@@ -4,6 +4,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
+import cookieParser from 'cookie-parser';
 
 import connectDB from './config/database.js';
 import apiRouter from './routes/index.js';
@@ -29,6 +30,7 @@ app.use(
 
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+app.use(cookieParser());
 app.use(requestLogger);
 
 app.use('/api/v1', apiRouter);
@@ -59,3 +61,5 @@ process.on('unhandledRejection', (reason: unknown) => {
 });
 
 startServer();
+
+export { app };
