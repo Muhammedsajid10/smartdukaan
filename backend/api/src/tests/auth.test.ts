@@ -28,8 +28,9 @@ function createApp() {
 }
 
 const TEST_URI = process.env.MONGODB_TEST_URI;
+const describeSuite = TEST_URI ? describe : describe.skip;
 
-describe.skipIf(!TEST_URI)('Auth & Shop API Integration Tests', () => {
+describeSuite('Auth & Shop API Integration Tests', () => {
   let app: express.Express;
   let ownerAccessToken: string;
   let ownerRefreshToken: string;
