@@ -39,7 +39,7 @@ SmartDukaan is a multi-tenant mobile retail shop management and POS SaaS applica
       description: 'Local Development Server',
     },
     {
-      url: 'https://smartdukaan-api.onrender.com/api/v1',
+      url: 'https://smartdukaan-b8fp.onrender.com/api/v1',
       description: 'Staging / Production Server (Render)',
     },
   ],
