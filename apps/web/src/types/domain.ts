@@ -1,5 +1,5 @@
 export type ShopId = 'main' | 'beach'
-export type Role = 'owner' | 'employee'
+export type Role = 'owner' | 'admin' | 'manager' | 'cashier' | 'staff'
 export type TeamRole = 'owner' | 'manager' | 'employee'
 export type StockStatus = 'verified' | 'count_needed' | 'unknown'
 export type CustomerPay = 'cash' | 'upi' | 'credit'
@@ -219,4 +219,35 @@ export type SessionUser = {
   email: string
   role: Role
   shopIds: ShopId[]
+  shops: UserShop[]
+}
+
+export type AuthUser = {
+  _id: string
+  fullName: string
+  email: string
+  phone?: string
+  status: 'active' | 'suspended'
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type AuthShop = {
+  _id: string
+  name: string
+  slug: string
+  phone?: string
+  email?: string
+  address?: string
+  currency?: string
+  timezone?: string
+  status: 'active' | 'suspended' | 'closed'
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type UserShop = {
+  shop: AuthShop
+  role: Role
+  membershipId: string
 }

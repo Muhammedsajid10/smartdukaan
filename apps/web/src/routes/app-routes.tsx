@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { LoadingBlock } from '@/components/shared/common'
 import { useAuth } from '@/context/auth-context'
 import { DemoStoreProvider } from '@/context/demo-store'
@@ -14,6 +14,7 @@ const DashboardPage = lazy(() => import('@/pages/dashboard-page').then((module) 
 const DeniedPage = lazy(() => import('@/pages/denied-page').then((module) => ({ default: module.DeniedPage })))
 const ExpensesPage = lazy(() => import('@/pages/expenses-page').then((module) => ({ default: module.ExpensesPage })))
 const LoginPage = lazy(() => import('@/pages/login-page').then((module) => ({ default: module.LoginPage })))
+const RegisterPage = lazy(() => import('@/pages/register-page').then((module) => ({ default: module.RegisterPage })))
 const NotFoundPage = lazy(() => import('@/pages/not-found-page').then((module) => ({ default: module.NotFoundPage })))
 const OnlineTransferPage = lazy(() => import('@/pages/online-transfer-page').then((module) => ({ default: module.OnlineTransferPage })))
 const PosPage = lazy(() => import('@/pages/pos-page').then((module) => ({ default: module.PosPage })))
@@ -31,8 +32,10 @@ function RouteSuspense({ children }: { children: ReactNode }) {
 }
 
 function RequireAuth() {
-  const { user } = useAuth()
-  if (!user) return <Navigate to="/login" replace />
+  const { user, loading } = useAuth()
+  const location = useLocation()
+  if (loading) return <LoadingBlock label="Restoring your session" />
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />
   return <Outlet />
 }
 
@@ -50,6 +53,14 @@ export function AppRoutes() {
         element={
           <RouteSuspense>
             <LoginPage />
+          </RouteSuspense>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <RouteSuspense>
+            <RegisterPage />
           </RouteSuspense>
         }
       />
