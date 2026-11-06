@@ -7,9 +7,11 @@ import { useAuth } from '@/context/auth-context'
 import { AuthShell } from '@/pages/login-page'
 import { Field, TextField } from '@/components/shared/common'
 import { Input } from '@/components/ui/input'
+import { AuthError } from '@/services/auth-service'
+import { AuthLoadingScreen } from '@/components/auth/auth-loading-screen'
 
 export function RegisterPage() {
-  const { user, loading: restoring, register } = useAuth()
+  const { user, loading: restoring, restoreError, retryRestore, register } = useAuth()
   const navigate = useNavigate()
   const [values, setValues] = useState({ fullName: '', email: '', phone: '', password: '', shopName: '' })
   const [showPassword, setShowPassword] = useState(false)
@@ -17,8 +19,19 @@ export function RegisterPage() {
   const [formError, setFormError] = useState('')
   const [fieldError, setFieldError] = useState<Record<string, string>>({})
 
-  if (restoring) return null
+  if (restoring) return <AuthLoadingScreen />
   if (user) return <Navigate to="/" replace />
+
+  if (restoreError) {
+    return (
+      <AuthShell title="We couldn’t restore your session" subtitle="SmartDukaan could not connect to your account right now.">
+        <div className="grid gap-4">
+          <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">{restoreError}</p>
+          <Button type="button" onClick={() => void retryRestore()}>Try again</Button>
+        </div>
+      </AuthShell>
+    )
+  }
 
   function update(name: keyof typeof values, value: string) {
     setValues((current) => ({ ...current, [name]: value }))
@@ -40,7 +53,17 @@ export function RegisterPage() {
       await register({ ...values, fullName: values.fullName.trim(), email: values.email.trim(), shopName: values.shopName.trim(), phone: values.phone.trim() || undefined })
       navigate('/', { replace: true })
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to create your account.')
+      if (error instanceof AuthError && error.validationMessages.length > 0) {
+        const next = { ...fieldError }
+        for (const message of error.validationMessages) {
+          const field = ['fullName', 'email', 'password', 'shopName', 'phone'].find((name) => message.toLowerCase().includes(name.toLowerCase()))
+          if (field) next[field] = message
+        }
+        setFieldError(next)
+        setFormError('Please correct the highlighted fields and try again.')
+      } else {
+        setFormError(error instanceof Error ? error.message : 'Unable to create your account.')
+      }
     } finally {
       setPending(false)
     }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { LoadingBlock } from '@/components/shared/common'
+import { AuthLoadingScreen } from '@/components/auth/auth-loading-screen'
 import { useAuth } from '@/context/auth-context'
 import { DemoStoreProvider } from '@/context/demo-store'
 import { AppLayout } from '@/layouts/app-layout'
@@ -31,6 +32,10 @@ function RouteSuspense({ children }: { children: ReactNode }) {
   return <Suspense fallback={<LoadingBlock />}>{children}</Suspense>
 }
 
+function AuthRouteSuspense({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<AuthLoadingScreen />}>{children}</Suspense>
+}
+
 function RequireAuth() {
   const { user, loading } = useAuth()
   const location = useLocation()
@@ -51,17 +56,17 @@ export function AppRoutes() {
       <Route
         path="/login"
         element={
-          <RouteSuspense>
+          <AuthRouteSuspense>
             <LoginPage />
-          </RouteSuspense>
+          </AuthRouteSuspense>
         }
       />
       <Route
         path="/register"
         element={
-          <RouteSuspense>
+          <AuthRouteSuspense>
             <RegisterPage />
-          </RouteSuspense>
+          </AuthRouteSuspense>
         }
       />
       <Route element={<RequireAuth />}>

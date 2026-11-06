@@ -6,10 +6,12 @@ type AuthContextValue = {
   user: SessionUser | null
   loading: boolean
   error: string | null
+  restoreError: string | null
   login: (email: string, password: string) => Promise<void>
   register: (input: RegisterRequest) => Promise<void>
   logout: () => Promise<void>
   clearError: () => void
+  retryRestore: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -34,6 +36,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [restoreError, setRestoreError] = useState<string | null>(null)
+
+  async function loadSession() {
+    setLoading(true)
+    setRestoreError(null)
+    try {
+      const session = await restoreSession()
+      setUser(session ? toSession(session.user, session.shops) : null)
+    } catch (reason: unknown) {
+      setRestoreError(messageFor(reason))
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -42,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active && session) setUser(toSession(session.user, session.shops))
       })
       .catch((reason: unknown) => {
-        if (active) setError(messageFor(reason))
+        if (active) setRestoreError(messageFor(reason))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -57,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       error,
+      restoreError,
       async login(email, password) {
         setError(null)
         try {
@@ -65,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (reason: unknown) {
           const message = messageFor(reason)
           setError(message)
-          throw new Error(message)
+          throw reason instanceof Error ? reason : new Error(message)
         }
       },
       async register(input) {
@@ -76,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (reason: unknown) {
           const message = messageFor(reason)
           setError(message)
-          throw new Error(message)
+          throw reason instanceof Error ? reason : new Error(message)
         }
       },
       async logout() {
@@ -87,8 +104,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearError() {
         setError(null)
       },
+      retryRestore: loadSession,
     }),
-    [error, loading, user],
+    [error, loading, restoreError, user],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

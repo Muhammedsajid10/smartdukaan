@@ -249,5 +249,5 @@ export type AuthShop = {
 export type UserShop = {
   shop: AuthShop
   role: Role
-  membershipId: string
+  membershipId?: string
 }

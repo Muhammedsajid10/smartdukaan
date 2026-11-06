@@ -1,4 +1,5 @@
 import type { AuthUser, UserShop } from '@/types/domain'
+import { readStorage, removeStorage, storageKeys, writeStorage } from '@/lib/storage'
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? 'https://smartdukaan-b8fp.onrender.com/api/v1').replace(/\/$/, '')
 
@@ -33,20 +34,37 @@ type ErrorResponse = {
   message?: string
 }
 
+type ValidationDetails = {
+  fieldErrors?: Record<string, string[]>
+}
+
 export class AuthError extends Error {
   readonly status: number
+  readonly validationMessages: string[]
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, validationMessages: string[] = []) {
     super(message)
     this.name = 'AuthError'
     this.status = status
+    this.validationMessages = validationMessages
   }
 }
 
 let accessToken: string | null = null
 let restorePromise: Promise<{ user: AuthUser; shops: UserShop[] } | null> | null = null
+let refreshPromise: Promise<string> | null = null
 
-async function request<T>(path: string, init: RequestInit = {}, token?: string | null): Promise<T> {
+function validationMessages(message: string | undefined) {
+  if (!message) return []
+  try {
+    const details = JSON.parse(message) as ValidationDetails
+    return Object.values(details.fieldErrors ?? {}).flat()
+  } catch {
+    return []
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}, token?: string | null, retry = true): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -64,8 +82,21 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
 
   const body = (await response.json().catch(() => null)) as ErrorResponse | T | null
   if (!response.ok) {
+    if (response.status === 401 && token && retry) {
+      try {
+        const nextToken = accessToken !== token && accessToken ? accessToken : await refreshAccessToken()
+        return request<T>(path, init, nextToken, false)
+      } catch {
+        accessToken = null
+        throw new AuthError('Your session has expired. Please sign in again.', 401)
+      }
+    }
     const error = body as ErrorResponse | null
-    throw new AuthError(error?.error ?? error?.message ?? 'The request could not be completed.', response.status)
+    const messages = validationMessages(error?.message)
+    const message = error?.error === 'Validation failed'
+      ? 'Please check the highlighted fields and try again.'
+      : error?.error ?? error?.message ?? 'The request could not be completed.'
+    throw new AuthError(message, response.status, messages)
   }
   return body as T
 }
@@ -76,6 +107,7 @@ export async function login(input: LoginRequest): Promise<AuthSession> {
     body: JSON.stringify(input),
   })
   accessToken = response.data.accessToken
+  writeStorage(storageKeys.authSession, '1')
   return response.data
 }
 
@@ -85,13 +117,26 @@ export async function register(input: RegisterRequest): Promise<AuthSession> {
     body: JSON.stringify(input),
   })
   accessToken = response.data.accessToken
-  return { user: response.data.user, shops: [{ shop: response.data.shop, role: 'owner', membershipId: '' }], accessToken: response.data.accessToken }
+  const current = await request<ApiResponse<{ user: AuthUser; shops: UserShop[] }>>('/auth/me', {}, accessToken)
+  writeStorage(storageKeys.authSession, '1')
+  return { user: current.data.user, shops: current.data.shops, accessToken: response.data.accessToken }
 }
 
 async function refreshAccessToken(): Promise<string> {
-  const response = await request<ApiResponse<{ accessToken: string }>>('/auth/refresh', { method: 'POST' })
-  accessToken = response.data.accessToken
-  return response.data.accessToken
+  if (refreshPromise) return refreshPromise
+  refreshPromise = request<ApiResponse<{ accessToken: string }>>('/auth/refresh', { method: 'POST' })
+    .then((response) => {
+      accessToken = response.data.accessToken
+      return response.data.accessToken
+    })
+    .catch((error: unknown) => {
+      removeStorage(storageKeys.authSession)
+      throw error
+    })
+    .finally(() => {
+      refreshPromise = null
+    })
+  return refreshPromise
 }
 
 export async function restoreSession(): Promise<{ user: AuthUser; shops: UserShop[] } | null> {
@@ -105,13 +150,17 @@ export async function restoreSession(): Promise<{ user: AuthUser; shops: UserSho
 }
 
 async function restoreSessionOnce(): Promise<{ user: AuthUser; shops: UserShop[] } | null> {
+  if (!readStorage(storageKeys.authSession)) return null
   try {
     const token = accessToken ?? (await refreshAccessToken())
     const response = await request<ApiResponse<{ user: AuthUser; shops: UserShop[] }>>('/auth/me', {}, token)
     return response.data
   } catch (error) {
     accessToken = null
-    if (error instanceof AuthError && error.status === 401) return null
+    if (error instanceof AuthError && error.status === 401) {
+      removeStorage(storageKeys.authSession)
+      return null
+    }
     throw error
   }
 }
@@ -121,9 +170,15 @@ export async function logout(): Promise<void> {
     await request('/auth/logout', { method: 'POST' })
   } finally {
     accessToken = null
+    removeStorage(storageKeys.authSession)
   }
 }
 
 export function getAccessToken() {
   return accessToken
+}
+
+export function apiRequest<T>(path: string, init: RequestInit = {}) {
+  if (!accessToken) throw new AuthError('You must be signed in to make this request.', 401)
+  return request<T>(path, init, accessToken)
 }

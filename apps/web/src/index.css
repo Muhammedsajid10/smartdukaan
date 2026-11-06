@@ -157,6 +157,22 @@ body {
   stroke-width: 1.8;
 }
 
+@keyframes auth-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.35rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.auth-page-enter {
+  animation: auth-page-enter 220ms ease-out both;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--primary) 28%, transparent);
   color: var(--foreground);
@@ -264,5 +280,10 @@ body[data-scroll-locked] [data-radix-popper-content-wrapper] {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+
+  .auth-page-enter {
+    opacity: 1;
+    transform: none;
   }
 }
