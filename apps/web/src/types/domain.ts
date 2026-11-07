@@ -1,4 +1,4 @@
-export type ShopId = 'main' | 'beach'
+export type ShopId = string
 export type Role = 'owner' | 'admin' | 'manager' | 'cashier' | 'staff'
 export type TeamRole = 'owner' | 'manager' | 'employee'
 export type StockStatus = 'verified' | 'count_needed' | 'unknown'
@@ -242,6 +242,24 @@ export type AuthShop = {
   currency?: string
   timezone?: string
   status: 'active' | 'suspended' | 'closed'
+  createdAt?: string
+  updatedAt?: string
+}
+
+export type ShopStatus = AuthShop['status']
+
+export type ShopMember = {
+  _id: string
+  shopId: string
+  role: Role
+  status: 'active' | 'suspended' | 'removed'
+  userId: {
+    _id: string
+    fullName: string
+    email: string
+    phone?: string
+    status: 'active' | 'suspended'
+  }
   createdAt?: string
   updatedAt?: string
 }

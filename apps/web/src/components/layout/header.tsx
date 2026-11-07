@@ -1,8 +1,7 @@
 import { ChevronDown, LogOut, Menu, Search } from 'lucide-react'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
-import { shopProfiles } from '@/data/shops'
 import { useAuth } from '@/context/auth-context'
-import { useDemoStore } from '@/context/demo-store'
+import { useShopManagement } from '@/context/shop-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -13,13 +12,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { formatDate } from '@/lib/format'
-import { DEMO_TODAY } from '@/lib/constants'
 
 export function Header({ onMenu }: { onMenu: () => void }) {
   const { user, logout } = useAuth()
-  const { shop, shopId, setShopId } = useDemoStore()
-  const choices = shopProfiles.filter((profile) => user?.shopIds.includes(profile.id))
+  const { shops, activeShop, activeShopId, setActiveShopId } = useShopManagement()
   const initials = (user?.name ?? 'Account')
     .split(' ')
     .slice(0, 2)
@@ -37,33 +33,33 @@ export function Header({ onMenu }: { onMenu: () => void }) {
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden="true" />
         <Input className="rounded-full pl-9" placeholder="Search products, bills, customers" />
       </label>
-      {choices.length > 1 ? (
+      {shops.length > 1 ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="outline" className="max-w-[34vw] font-semibold sm:max-w-none">
-              <span className="truncate">{shop.profile.name}</span>
+               <span className="truncate">{activeShop?.name ?? 'Select shop'}</span>
               <ChevronDown className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuLabel>Sample shops</DropdownMenuLabel>
-            {choices.map((profile) => (
-              <DropdownMenuItem key={profile.id} onSelect={() => setShopId(profile.id)}>
-                {profile.name}
-                {profile.id === shopId ? ' · current' : ''}
+             <DropdownMenuLabel>Your shops</DropdownMenuLabel>
+             {shops.map(({ shop: profile }) => (
+               <DropdownMenuItem key={profile._id} onSelect={() => setActiveShopId(profile._id)}>
+                 {profile.name}
+                 {profile._id === activeShopId ? ' · current' : ''}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
       <div className="ml-auto flex items-center gap-2">
-        <p className="hidden text-[12.5px] font-medium text-subtle md:block">Shop day {formatDate(DEMO_TODAY)}</p>
+         <p className="hidden text-[12.5px] font-medium text-subtle md:block">{activeShop?.timezone ?? 'Asia/Kolkata'}</p>
         <span
           className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-1 text-[12.5px] font-semibold text-accent-strong"
-          title="Sample data only. Actions stay in this browser session and reset on refresh. Nothing is saved to a database."
+           title="Shop settings and membership changes are saved to SmartDukaan."
         >
-          <span className="sm:hidden">Demo</span>
-          <span className="hidden sm:inline">Demo session · not a live shop</span>
+           <span className="sm:hidden">Live</span>
+           <span className="hidden sm:inline">Connected to SmartDukaan</span>
         </span>
         <ThemeToggle />
       </div>

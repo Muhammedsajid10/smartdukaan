@@ -41,12 +41,14 @@ type ValidationDetails = {
 export class AuthError extends Error {
   readonly status: number
   readonly validationMessages: string[]
+  readonly validationErrors: Record<string, string[]>
 
-  constructor(message: string, status: number, validationMessages: string[] = []) {
+  constructor(message: string, status: number, validationMessages: string[] = [], validationErrors: Record<string, string[]> = {}) {
     super(message)
     this.name = 'AuthError'
     this.status = status
     this.validationMessages = validationMessages
+    this.validationErrors = validationErrors
   }
 }
 
@@ -61,6 +63,15 @@ function validationMessages(message: string | undefined) {
     return Object.values(details.fieldErrors ?? {}).flat()
   } catch {
     return []
+  }
+}
+
+function validationErrors(message: string | undefined) {
+  if (!message) return {}
+  try {
+    return (JSON.parse(message) as ValidationDetails).fieldErrors ?? {}
+  } catch {
+    return {}
   }
 }
 
@@ -96,7 +107,7 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
     const message = error?.error === 'Validation failed'
       ? 'Please check the highlighted fields and try again.'
       : error?.error ?? error?.message ?? 'The request could not be completed.'
-    throw new AuthError(message, response.status, messages)
+    throw new AuthError(message, response.status, messages, validationErrors(error?.message))
   }
   return body as T
 }

@@ -3,7 +3,7 @@
  * walkthrough back to the sign-in screen.
  *
  * - smartdukaan.auth.session — non-sensitive marker that a refresh cookie exists.
- * - smartdukaan.demo.shop — last selected sample shop.
+ * - smartdukaan.demo.shop — last selected shop ID.
  * - smartdukaan.demo.theme — light or dark preference.
  *
  * Sales, stock, dues, and other shop activity stay in memory and reset on

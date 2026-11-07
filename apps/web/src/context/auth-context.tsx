@@ -22,7 +22,7 @@ function toSession(user: AuthUser, shops: UserShop[]): SessionUser {
     name: user.fullName,
     email: user.email,
     role: shops[0]?.role ?? 'staff',
-    shopIds: shops.slice(0, 2).map((_, index) => (index === 0 ? 'main' : 'beach')),
+    shopIds: shops.map(({ shop }) => shop._id),
     shops,
   }
 }

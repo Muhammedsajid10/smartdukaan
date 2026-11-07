@@ -76,7 +76,9 @@ function initialShop(allowed: ShopId[]): ShopId {
 
 export function DemoStoreProvider({ children }: { children?: ReactNode }) {
   const { user } = useAuth()
-  const allowed = useMemo(() => user?.shopIds ?? (['main'] as ShopId[]), [user])
+  // Operational modules still use their existing local fixtures until those APIs exist.
+  // Real shop metadata and membership management are provided by ShopProvider.
+  const allowed = useMemo(() => ['main'] as ShopId[], [user])
   const [data, setData] = useState(createDemoData)
   const [shopId, setShopIdState] = useState<ShopId>(() => initialShop(allowed))
 

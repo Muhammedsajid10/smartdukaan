@@ -4,6 +4,7 @@ import { LoadingBlock } from '@/components/shared/common'
 import { AuthLoadingScreen } from '@/components/auth/auth-loading-screen'
 import { useAuth } from '@/context/auth-context'
 import { DemoStoreProvider } from '@/context/demo-store'
+import { ShopProvider } from '@/context/shop-context'
 import { AppLayout } from '@/layouts/app-layout'
 import type { Role } from '@/types/domain'
 
@@ -71,7 +72,8 @@ export function AppRoutes() {
       />
       <Route element={<RequireAuth />}>
         <Route element={<DemoStoreProvider />}>
-          <Route element={<AppLayout />}>
+          <Route element={<ShopProvider />}>
+            <Route element={<AppLayout />}>
             <Route
               element={
                 <RouteSuspense>
@@ -98,6 +100,7 @@ export function AppRoutes() {
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
+            </Route>
             </Route>
           </Route>
         </Route>
