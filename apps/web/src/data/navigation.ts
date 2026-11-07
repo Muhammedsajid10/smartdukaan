@@ -35,6 +35,7 @@ export const navItems: NavItem[] = [
   { to: '/recharge', label: 'Recharge', icon: Smartphone, roles: ['owner', 'admin', 'manager', 'cashier'] },
   { to: '/online-transfer', label: 'Online Transfer', icon: ArrowLeftRight, roles: ['owner', 'admin', 'manager', 'cashier'] },
   { to: '/customers', label: 'Customers / Credit', icon: Users, roles: ['owner', 'admin', 'manager', 'cashier'] },
+  { to: '/members', label: 'Members', icon: Users, roles: ['owner', 'admin', 'manager'] },
   { to: '/services', label: 'Services / Print', icon: Printer, roles: ['owner', 'admin', 'manager', 'cashier'] },
   { to: '/expenses', label: 'Expenses', icon: Receipt, roles: ['owner'] },
   { to: '/daily-closing', label: 'Daily Closing', icon: Wallet, roles: ['owner', 'admin', 'manager', 'cashier'] },

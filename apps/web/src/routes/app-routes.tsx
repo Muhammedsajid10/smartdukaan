@@ -16,6 +16,7 @@ const DashboardPage = lazy(() => import('@/pages/dashboard-page').then((module) 
 const DeniedPage = lazy(() => import('@/pages/denied-page').then((module) => ({ default: module.DeniedPage })))
 const ExpensesPage = lazy(() => import('@/pages/expenses-page').then((module) => ({ default: module.ExpensesPage })))
 const LoginPage = lazy(() => import('@/pages/login-page').then((module) => ({ default: module.LoginPage })))
+const MemberManagementPage = lazy(() => import('@/pages/member-management-page').then((module) => ({ default: module.MemberManagementPage })))
 const RegisterPage = lazy(() => import('@/pages/register-page').then((module) => ({ default: module.RegisterPage })))
 const NotFoundPage = lazy(() => import('@/pages/not-found-page').then((module) => ({ default: module.NotFoundPage })))
 const OnlineTransferPage = lazy(() => import('@/pages/online-transfer-page').then((module) => ({ default: module.OnlineTransferPage })))
@@ -92,6 +93,7 @@ export function AppRoutes() {
               <Route path="online-transfer" element={<OnlineTransferPage />} />
               <Route path="customers" element={<CustomersPage />} />
               <Route path="customers/:customerId" element={<CustomerDetailPage />} />
+              <Route path="members" element={<MemberManagementPage />} />
               <Route path="services" element={<ServicesPage />} />
               <Route path="daily-closing" element={<DailyClosingPage />} />
               <Route element={<RequireRole allow={['owner']} />}>

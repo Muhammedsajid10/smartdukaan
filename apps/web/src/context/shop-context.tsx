@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Outlet } from 'react-router-dom'
 import { useAuth } from '@/context/auth-context'
 import { readStorage, storageKeys, writeStorage } from '@/lib/storage'
@@ -50,6 +50,7 @@ export function ShopProvider({ children }: { children?: ReactNode }) {
   const [membersLoading, setMembersLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [membersError, setMembersError] = useState<string | null>(null)
+  const membersRequestId = useRef(0)
 
   async function refresh() {
     setLoading(true)
@@ -74,18 +75,23 @@ export function ShopProvider({ children }: { children?: ReactNode }) {
   }
 
   async function refreshMembers() {
-    if (!activeShopId) {
+    const requestedShopId = activeShopId
+    const requestId = ++membersRequestId.current
+    setMembers([])
+    setMembersError(null)
+    if (!requestedShopId) {
       setMembers([])
       return
     }
     setMembersLoading(true)
     setMembersError(null)
     try {
-      setMembers(await listMembers(activeShopId))
+      const nextMembers = await listMembers(requestedShopId)
+      if (requestId === membersRequestId.current && requestedShopId === activeShopId) setMembers(nextMembers)
     } catch (reason: unknown) {
-      setMembersError(shopErrorMessage(reason))
+      if (requestId === membersRequestId.current && requestedShopId === activeShopId) setMembersError(shopErrorMessage(reason))
     } finally {
-      setMembersLoading(false)
+      if (requestId === membersRequestId.current) setMembersLoading(false)
     }
   }
 

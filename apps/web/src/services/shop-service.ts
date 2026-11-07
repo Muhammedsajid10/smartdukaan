@@ -83,6 +83,7 @@ export async function removeMember(shopId: string, memberId: string) {
 
 export function shopErrorMessage(error: unknown) {
   if (error instanceof AuthError) {
+    if (error.status === 400) return error.message
     if (error.status === 403) return 'You do not have permission to perform this shop action.'
     if (error.status === 404) return 'This shop or member is no longer available.'
     if (error.status === 409) return 'This user is already a member of the shop.'
@@ -96,6 +97,7 @@ export function memberErrorMessage(error: unknown) {
   if (error instanceof AuthError) {
     if (error.status === 404) return 'No registered user found with this email address.'
     if (error.status === 409) return 'This user is already a member of this shop.'
+    if (error.status === 400) return error.message
   }
   return shopErrorMessage(error)
 }
