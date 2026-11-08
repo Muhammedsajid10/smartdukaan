@@ -3,10 +3,14 @@ import { sendSuccess, sendError } from '../types/api.js';
 import * as AuthService from '../services/auth.service.js';
 
 const COOKIE_NAME = 'sd_refresh';
+const isProduction = process.env.NODE_ENV === 'production';
+
 const COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict' as const,
+  secure: isProduction,
+  sameSite: (process.env.COOKIE_SAME_SITE === 'none'
+    ? 'none'
+    : 'strict') as 'none' | 'strict',
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: '/api/v1/auth',
 };
@@ -70,12 +74,22 @@ export const refresh = async (
   } catch (error: unknown) {
     const err = error as NodeJS.ErrnoException;
     if (err.code === 'TOKEN_REUSE_DETECTED') {
-      res.clearCookie(COOKIE_NAME, { path: '/api/v1/auth' });
+      res.clearCookie(COOKIE_NAME, {
+        httpOnly: COOKIE_OPTIONS.httpOnly,
+        secure: COOKIE_OPTIONS.secure,
+        sameSite: COOKIE_OPTIONS.sameSite,
+        path: COOKIE_OPTIONS.path,
+      });
       sendError(res, 'Refresh token reuse detected. All sessions revoked.', 401);
       return;
     }
     if (err.code === 'INVALID_REFRESH_TOKEN') {
-      res.clearCookie(COOKIE_NAME, { path: '/api/v1/auth' });
+      res.clearCookie(COOKIE_NAME, {
+        httpOnly: COOKIE_OPTIONS.httpOnly,
+        secure: COOKIE_OPTIONS.secure,
+        sameSite: COOKIE_OPTIONS.sameSite,
+        path: COOKIE_OPTIONS.path,
+      });
       sendError(res, 'Invalid or expired refresh token', 401);
       return;
     }
@@ -97,7 +111,12 @@ export const logout = async (
       await AuthService.logoutSession(rawToken);
     }
 
-    res.clearCookie(COOKIE_NAME, { path: '/api/v1/auth' });
+    res.clearCookie(COOKIE_NAME, {
+      httpOnly: COOKIE_OPTIONS.httpOnly,
+      secure: COOKIE_OPTIONS.secure,
+      sameSite: COOKIE_OPTIONS.sameSite,
+      path: COOKIE_OPTIONS.path,
+    });
     sendSuccess(res, null, 'Logged out successfully');
   } catch (error) {
     next(error);
