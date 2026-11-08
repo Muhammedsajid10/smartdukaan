@@ -213,6 +213,7 @@ describeSuite('Auth & Shop API Integration Tests', () => {
 
       const res = await request(app)
         .post('/api/v1/auth/refresh')
+        .set('Origin', process.env.FRONTEND_URL ?? 'http://localhost:5173')
         .send({ refreshToken: ownerRefreshToken });
 
       expect(res.status).toBe(200);
@@ -231,6 +232,7 @@ describeSuite('Auth & Shop API Integration Tests', () => {
     it('3.2 should detect replay attack when old refresh token is reused', async () => {
       const res = await request(app)
         .post('/api/v1/auth/refresh')
+        .set('Origin', process.env.FRONTEND_URL ?? 'http://localhost:5173')
         .send({ refreshToken: replayedToken });
 
       expect(res.status).toBe(401);
@@ -477,6 +479,7 @@ describeSuite('Auth & Shop API Integration Tests', () => {
       const logoutRes = await request(app)
         .post('/api/v1/auth/logout')
         .set('Authorization', `Bearer ${token}`)
+        .set('Origin', process.env.FRONTEND_URL ?? 'http://localhost:5173')
         .send({ refreshToken: rt });
 
       expect(logoutRes.status).toBe(200);
@@ -484,11 +487,66 @@ describeSuite('Auth & Shop API Integration Tests', () => {
 
       const refreshRes = await request(app)
         .post('/api/v1/auth/refresh')
+        .set('Origin', process.env.FRONTEND_URL ?? 'http://localhost:5173')
         .send({ refreshToken: rt });
 
       expect(refreshRes.status).toBe(401);
     });
   });
+
+
+
+  describe('6.2 CSRF Origin Protection', () => {
+    const trustedOrigin =
+      process.env.FRONTEND_URL ?? 'http://localhost:5173';
+
+    it('rejects refresh from an untrusted origin', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', 'https://untrusted.example')
+        .send({});
+
+      expect(res.status).toBe(403);
+    });
+
+    it('rejects refresh without an Origin header', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .send({});
+
+      expect(res.status).toBe(403);
+    });
+
+    it('rejects logout from an untrusted origin', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/logout')
+        .set('Origin', 'https://untrusted.example')
+        .send({});
+
+      expect(res.status).toBe(403);
+    });
+
+    it('rejects logout without an Origin header', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/logout')
+        .send({});
+
+      expect(res.status).toBe(403);
+    });
+
+    it('allows trusted origin through the Origin middleware', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', trustedOrigin)
+        .send({});
+
+      // No refresh token, so controller should return 401,
+      // not the Origin middleware's 403.
+      expect(res.status).toBe(401);
+    });
+  });
+
+
 
   describe('7. Health Endpoint (Phase 1 Baseline)', () => {
     it('7.1 should confirm API and database are running', async () => {
