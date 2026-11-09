@@ -11,10 +11,10 @@ import { useTheme } from '@/context/theme-context'
 import { useShopManagement } from '@/context/shop-context'
 import { useDemoStore } from '@/context/demo-store'
 import { useDemoAction } from '@/hooks/use-demo-action'
-import { parseQty } from '@/lib/format'
+import { isEmail, parsePhone, parseQty } from '@/lib/format'
 import { AuthError } from '@/services/auth-service'
 import { memberErrorMessage, shopErrorMessage } from '@/services/shop-service'
-import { demoError, demoSuccess } from '@/lib/toast'
+import { demoError, demoSuccess, success } from '@/lib/toast'
 import type { Role } from '@/types/domain'
 
 const roles: { value: Role; label: string }[] = [
@@ -44,6 +44,7 @@ export function SettingsPage() {
   } = useShopManagement()
   const [profile, setProfile] = useState({ name: '', phone: '', email: '', address: '', currency: 'INR', timezone: 'Asia/Kolkata' })
   const [profileError, setProfileError] = useState('')
+  const [profileFieldErrors, setProfileFieldErrors] = useState<{ name?: string; phone?: string; email?: string }>({})
   const [threshold, setThreshold] = useState(String(data.preferences.lowStockThreshold))
   const [memberEmail, setMemberEmail] = useState('')
   const [memberRole, setMemberRole] = useState<Role | ''>('')
@@ -53,6 +54,7 @@ export function SettingsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [newShop, setNewShop] = useState({ name: '', phone: '', email: '', address: '' })
   const [createError, setCreateError] = useState('')
+  const [createFieldErrors, setCreateFieldErrors] = useState<{ name?: string; phone?: string; email?: string }>({})
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -65,10 +67,24 @@ export function SettingsPage() {
       currency: activeShop.currency ?? 'INR',
       timezone: activeShop.timezone ?? 'Asia/Kolkata',
     })
+    setProfileFieldErrors({})
   }, [activeShop])
 
   async function saveProfile() {
     if (submitting) return
+    const email = profile.email.trim()
+    const phone = profile.phone.trim()
+    const fieldErrors: typeof profileFieldErrors = {}
+    if (!profile.name.trim()) fieldErrors.name = 'This field is required.'
+    if (phone && !parsePhone(phone)) fieldErrors.phone = 'Please enter a valid phone number.'
+    if (email && !isEmail(email)) fieldErrors.email = 'Please enter a valid email address.'
+    if (Object.keys(fieldErrors).length > 0) {
+      setProfileFieldErrors(fieldErrors)
+      setProfileError('')
+      demoError(Object.keys(fieldErrors).length > 1 ? 'Please correct the highlighted fields.' : Object.values(fieldErrors)[0])
+      return
+    }
+    setProfileFieldErrors({})
     setSubmitting(true)
     try {
       await updateShop({
@@ -80,8 +96,15 @@ export function SettingsPage() {
         timezone: profile.timezone.trim(),
       })
       setProfileError('')
-      demoSuccess('Shop profile updated')
+      success('Shop updated successfully.')
     } catch (reason: unknown) {
+      if (reason instanceof AuthError && reason.validationMessages.some((message) => message.toLowerCase().includes('email'))) {
+        const message = 'Please enter a valid email address.'
+        setProfileFieldErrors({ email: message })
+        setProfileError('')
+        demoError(message)
+        return
+      }
       const message = shopErrorMessage(reason)
       setProfileError(message)
       demoError(message)
@@ -125,7 +148,7 @@ export function SettingsPage() {
       setMemberEmailError('')
       setMemberRole('')
       setMemberRoleError('')
-      demoSuccess('Team member added')
+      success('Team member added')
     } catch (reason: unknown) {
       let hasFieldError = false
       if (reason instanceof AuthError) {
@@ -151,7 +174,7 @@ export function SettingsPage() {
   async function changeMember(memberId: string, role: Role) {
     try {
       await updateMember(memberId, { role })
-      demoSuccess('Member role updated')
+      success('Member role updated')
     } catch (reason: unknown) {
       demoError(shopErrorMessage(reason))
     }
@@ -161,7 +184,7 @@ export function SettingsPage() {
     if (!window.confirm('Remove this member from the shop?')) return
     try {
       await removeMember(memberId)
-      demoSuccess('Member removed')
+      success('Member removed')
     } catch (reason: unknown) {
       demoError(shopErrorMessage(reason))
     }
@@ -169,6 +192,19 @@ export function SettingsPage() {
 
   async function submitCreateShop() {
     if (submitting) return
+    const fieldErrors: typeof createFieldErrors = {}
+    const email = newShop.email.trim()
+    const phone = newShop.phone.trim()
+    if (!newShop.name.trim()) fieldErrors.name = 'This field is required.'
+    if (phone && !parsePhone(phone)) fieldErrors.phone = 'Please enter a valid phone number.'
+    if (email && !isEmail(email)) fieldErrors.email = 'Please enter a valid email address.'
+    if (Object.keys(fieldErrors).length > 0) {
+      setCreateFieldErrors(fieldErrors)
+      setCreateError('')
+      demoError(Object.keys(fieldErrors).length > 1 ? 'Please correct the highlighted fields.' : Object.values(fieldErrors)[0])
+      return
+    }
+    setCreateFieldErrors({})
     setSubmitting(true)
     try {
       await createShop({
@@ -182,8 +218,15 @@ export function SettingsPage() {
       setNewShop({ name: '', phone: '', email: '', address: '' })
       setCreateError('')
       setCreateOpen(false)
-      demoSuccess('Shop created')
+      success('Shop created successfully.')
     } catch (reason: unknown) {
+      if (reason instanceof AuthError && reason.validationMessages.some((message) => message.toLowerCase().includes('email'))) {
+        const message = 'Please enter a valid email address.'
+        setCreateFieldErrors({ email: message })
+        setCreateError('')
+        demoError(message)
+        return
+      }
       const message = shopErrorMessage(reason)
       setCreateError(message)
       demoError(message)
@@ -206,9 +249,9 @@ export function SettingsPage() {
             </DialogHeader>
             <div className="grid gap-3">
               {createError ? <p role="alert" className="text-sm text-destructive">{createError}</p> : null}
-              <TextField id="new-shop-name" label="Shop name" value={newShop.name} onChange={(event) => setNewShop({ ...newShop, name: event.target.value })} />
-              <TextField id="new-shop-phone" label="Phone" value={newShop.phone} onChange={(event) => setNewShop({ ...newShop, phone: event.target.value })} />
-              <TextField id="new-shop-email" label="Email" type="email" value={newShop.email} onChange={(event) => setNewShop({ ...newShop, email: event.target.value })} />
+               <TextField id="new-shop-name" label="Shop name" value={newShop.name} error={createFieldErrors.name} onChange={(event) => { const name = event.target.value; setNewShop({ ...newShop, name }); if (name.trim()) setCreateFieldErrors((current) => ({ ...current, name: undefined })) }} />
+               <TextField id="new-shop-phone" label="Phone" value={newShop.phone} error={createFieldErrors.phone} onChange={(event) => { const phone = event.target.value; setNewShop({ ...newShop, phone }); if (!phone.trim() || parsePhone(phone)) setCreateFieldErrors((current) => ({ ...current, phone: undefined })) }} />
+               <TextField id="new-shop-email" label="Email" type="email" value={newShop.email} error={createFieldErrors.email} onChange={(event) => { const email = event.target.value; setNewShop({ ...newShop, email }); if (!email.trim() || isEmail(email)) setCreateFieldErrors((current) => ({ ...current, email: undefined })) }} />
               <TextField id="new-shop-address" label="Address" value={newShop.address} onChange={(event) => setNewShop({ ...newShop, address: event.target.value })} />
             </div>
             <DialogFooter><Button type="button" disabled={loading || submitting} onClick={() => void submitCreateShop()}>Create shop</Button></DialogFooter>
@@ -230,10 +273,10 @@ export function SettingsPage() {
               {loading ? <p className="text-sm text-muted-foreground">Loading shop details...</p> : null}
               {!loading && !activeShop ? <p className="text-sm text-muted-foreground">No accessible shop was found.</p> : null}
               {activeShop ? <>
-                <TextField id="shop-name" label="Shop name" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} />
+                 <TextField id="shop-name" label="Shop name" value={profile.name} error={profileFieldErrors.name} onChange={(event) => { const name = event.target.value; setProfile({ ...profile, name }); if (name.trim()) setProfileFieldErrors((current) => ({ ...current, name: undefined })) }} />
                 <TextField id="shop-address" label="Address" value={profile.address} onChange={(event) => setProfile({ ...profile, address: event.target.value })} />
-                <TextField id="shop-phone" label="Phone" value={profile.phone} onChange={(event) => setProfile({ ...profile, phone: event.target.value })} />
-                <TextField id="shop-email" label="Email" type="email" value={profile.email} onChange={(event) => setProfile({ ...profile, email: event.target.value })} />
+                 <TextField id="shop-phone" label="Phone" value={profile.phone} error={profileFieldErrors.phone} onChange={(event) => { const phone = event.target.value; setProfile({ ...profile, phone }); if (!phone.trim() || parsePhone(phone)) setProfileFieldErrors((current) => ({ ...current, phone: undefined })) }} />
+                <TextField id="shop-email" label="Email" type="email" value={profile.email} error={profileFieldErrors.email} onChange={(event) => { const email = event.target.value; setProfile({ ...profile, email }); if (!email.trim() || isEmail(email)) setProfileFieldErrors((current) => ({ ...current, email: undefined })) }} />
                 <TextField id="shop-currency" label="Currency" value={profile.currency} onChange={(event) => setProfile({ ...profile, currency: event.target.value })} />
                 <TextField id="shop-timezone" label="Timezone" value={profile.timezone} onChange={(event) => setProfile({ ...profile, timezone: event.target.value })} />
                 <Button type="button" className="w-fit" disabled={loading || submitting || !activeShopId} onClick={() => void saveProfile()}>Save shop profile</Button>

@@ -2,7 +2,7 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { isEmail } from '@/lib/format'
+import { isEmail, parsePhone } from '@/lib/format'
 import { useAuth } from '@/context/auth-context'
 import { AuthShell } from '@/pages/login-page'
 import { Field, TextField } from '@/components/shared/common'
@@ -41,10 +41,15 @@ export function RegisterPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next: Record<string, string> = {}
-    if (values.fullName.trim().length < 2) next.fullName = 'Enter your full name.'
-    if (!isEmail(values.email)) next.email = 'Enter a valid email address.'
-    if (values.password.length < 8) next.password = 'Use at least 8 characters.'
-    if (values.shopName.trim().length < 2) next.shopName = 'Enter your shop name.'
+    if (!values.fullName.trim()) next.fullName = 'This field is required.'
+    else if (values.fullName.trim().length < 2) next.fullName = 'Please enter at least 2 characters.'
+    if (!values.email.trim()) next.email = 'This field is required.'
+    else if (!isEmail(values.email)) next.email = 'Please enter a valid email address.'
+    if (!values.password) next.password = 'This field is required.'
+    else if (values.password.length < 8) next.password = 'Use at least 8 characters.'
+    if (values.phone.trim() && !parsePhone(values.phone)) next.phone = 'Please enter a valid phone number.'
+    if (!values.shopName.trim()) next.shopName = 'This field is required.'
+    else if (values.shopName.trim().length < 2) next.shopName = 'Please enter at least 2 characters.'
     setFieldError(next)
     setFormError('')
     if (Object.keys(next).length > 0) return
@@ -75,7 +80,7 @@ export function RegisterPage() {
         {formError ? <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">{formError}</p> : null}
         <TextField id="fullName" label="Full name" autoComplete="name" value={values.fullName} onChange={(event) => update('fullName', event.target.value)} error={fieldError.fullName} />
         <TextField id="email" label="Email address" type="email" autoComplete="email" value={values.email} onChange={(event) => update('email', event.target.value)} error={fieldError.email} />
-        <TextField id="phone" label="Phone (optional)" type="tel" autoComplete="tel" value={values.phone} onChange={(event) => update('phone', event.target.value)} />
+        <TextField id="phone" label="Phone (optional)" type="tel" autoComplete="tel" value={values.phone} onChange={(event) => update('phone', event.target.value)} error={fieldError.phone} />
         <TextField id="shopName" label="Shop name" autoComplete="organization" value={values.shopName} onChange={(event) => update('shopName', event.target.value)} error={fieldError.shopName} />
         <Field label="Password" htmlFor="password" error={fieldError.password} hint="At least 8 characters.">
           <div className="relative">

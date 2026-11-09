@@ -38,9 +38,9 @@ export function LoginPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next: typeof errors = {}
-    if (!email.trim()) next.email = 'Enter your email address.'
-    else if (!isEmail(email)) next.email = 'Enter a valid email address.'
-    if (!password) next.password = 'Enter your password.'
+    if (!email.trim()) next.email = 'This field is required.'
+    else if (!isEmail(email)) next.email = 'Please enter a valid email address.'
+    if (!password) next.password = 'This field is required.'
     setErrors(next)
     if (Object.keys(next).length > 0) return
 

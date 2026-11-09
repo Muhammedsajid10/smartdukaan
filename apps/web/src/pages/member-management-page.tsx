@@ -9,6 +9,8 @@ import { useAuth } from '@/context/auth-context'
 import { useShopManagement } from '@/context/shop-context'
 import { EmptyState, ErrorState, Field, LoadingBlock, PageHeader, SelectField } from '@/components/shared/common'
 import { memberErrorMessage, shopErrorMessage } from '@/services/shop-service'
+import { AuthError } from '@/services/auth-service'
+import { isEmail } from '@/lib/format'
 import { toast } from 'sonner'
 import type { Role, ShopMember } from '@/types/domain'
 
@@ -46,6 +48,7 @@ export function MemberManagementPage() {
   const [editRole, setEditRole] = useState<Role>('staff')
   const [editStatus, setEditStatus] = useState<'active' | 'suspended'>('active')
   const [formError, setFormError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; role?: string }>({})
   const [submitting, setSubmitting] = useState(false)
 
   const filteredMembers = useMemo(() => {
@@ -56,21 +59,30 @@ export function MemberManagementPage() {
 
   async function submitAdd() {
     const normalizedEmail = email.trim().toLowerCase()
-    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setFormError('Enter a valid registered user email address.')
-      return
-    }
-    if (!role) {
-      setFormError('Select a role.')
+    const nextFieldErrors: typeof fieldErrors = {}
+    if (!normalizedEmail) nextFieldErrors.email = 'This field is required.'
+    else if (!isEmail(normalizedEmail)) nextFieldErrors.email = 'Please enter a valid email address.'
+    if (!role) nextFieldErrors.role = 'This field is required.'
+    setFieldErrors(nextFieldErrors)
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFormError('')
+      toast.error(Object.keys(nextFieldErrors).length > 1 ? 'Please correct the highlighted fields.' : Object.values(nextFieldErrors)[0])
       return
     }
     setSubmitting(true)
     setFormError('')
     try {
-      await addMember({ email: normalizedEmail, role })
+      await addMember({ email: normalizedEmail, role: role as Role })
       setAddOpen(false)
       toast.success('Member added')
     } catch (reason: unknown) {
+      if (reason instanceof AuthError && reason.validationMessages.some((message) => message.toLowerCase().includes('email'))) {
+        const message = 'Please enter a valid email address.'
+        setFieldErrors({ email: message })
+        setFormError('')
+        toast.error(message)
+        return
+      }
       setFormError(memberErrorMessage(reason))
     } finally {
       setSubmitting(false)
@@ -112,7 +124,7 @@ export function MemberManagementPage() {
 
   return (
     <>
-      <PageHeader title="Member Management" description="Manage people, roles, and access for the selected shop." actions={canManage ? <Button type="button" onClick={() => { setEmail(''); setRole(''); setFormError(''); setAddOpen(true) }}><Plus /> Add member</Button> : undefined} />
+       <PageHeader title="Member Management" description="Manage people, roles, and access for the selected shop." actions={canManage ? <Button type="button" onClick={() => { setEmail(''); setRole(''); setFieldErrors({}); setFormError(''); setAddOpen(true) }}><Plus /> Add member</Button> : undefined} />
       <div className="grid gap-4">
         {membersError ? <ErrorState title="Could not load members" body={membersError} /> : null}
         <Card>
@@ -136,7 +148,7 @@ export function MemberManagementPage() {
         </Card>
       </div>
 
-      <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogContent><DialogHeader><DialogTitle>Add member</DialogTitle><DialogDescription>Add an existing registered user to this shop.</DialogDescription></DialogHeader>{formError ? <p role="alert" className="text-sm text-destructive">{formError}</p> : null}<div className="grid gap-4"><Field label="Registered user email" htmlFor="member-email"><Input id="member-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" /></Field><SelectField id="member-role" label="Role" value={role} onValueChange={(value) => setRole(value as Role)} options={activeRole === 'owner' ? allRoles : roles} placeholder="Select a role" /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setAddOpen(false)} disabled={submitting}>Cancel</Button><Button type="button" onClick={() => void submitAdd()} disabled={submitting}>{submitting ? 'Adding...' : 'Add member'}</Button></DialogFooter></DialogContent></Dialog>
+       <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogContent><DialogHeader><DialogTitle>Add member</DialogTitle><DialogDescription>Add an existing registered user to this shop.</DialogDescription></DialogHeader>{formError ? <p role="alert" className="text-sm text-destructive">{formError}</p> : null}<div className="grid gap-4"><Field label="Registered user email" htmlFor="member-email" error={fieldErrors.email}><Input id="member-email" type="email" value={email} onChange={(event) => { const nextEmail = event.target.value; setEmail(nextEmail); if (!nextEmail.trim() || isEmail(nextEmail)) setFieldErrors((current) => ({ ...current, email: undefined })) }} placeholder="name@example.com" /></Field><SelectField id="member-role" label="Role" value={role} error={fieldErrors.role} onValueChange={(value) => { setRole(value as Role); setFieldErrors((current) => ({ ...current, role: undefined })) }} options={activeRole === 'owner' ? allRoles : roles} placeholder="Select a role" /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setAddOpen(false)} disabled={submitting}>Cancel</Button><Button type="button" onClick={() => void submitAdd()} disabled={submitting}>{submitting ? 'Adding...' : 'Add member'}</Button></DialogFooter></DialogContent></Dialog>
       <Dialog open={Boolean(editMember)} onOpenChange={(open) => { if (!open) setEditMember(null) }}><DialogContent><DialogHeader><DialogTitle>Edit member</DialogTitle><DialogDescription>Update this member&apos;s role or access status.</DialogDescription></DialogHeader>{formError ? <p role="alert" className="text-sm text-destructive">{formError}</p> : null}<div className="grid gap-4"><SelectField id="edit-member-role" label="Role" value={editRole} onValueChange={(value) => setEditRole(value as Role)} options={activeRole === 'owner' ? allRoles : roles} /><SelectField id="edit-member-status" label="Status" value={editStatus} onValueChange={(value) => setEditStatus(value as 'active' | 'suspended')} options={statuses} /></div><DialogFooter><Button type="button" variant="outline" onClick={() => setEditMember(null)} disabled={submitting}>Cancel</Button><Button type="button" onClick={() => void submitEdit()} disabled={submitting}>{submitting ? 'Saving...' : 'Save changes'}</Button></DialogFooter></DialogContent></Dialog>
       <Dialog open={Boolean(removeMemberTarget)} onOpenChange={(open) => { if (!open) setRemoveMemberTarget(null) }}><DialogContent><DialogHeader><DialogTitle>Remove member?</DialogTitle><DialogDescription>This will remove {removeMemberTarget?.userId.fullName ?? 'this member'} from the selected shop. They can be added again later.</DialogDescription></DialogHeader>{formError ? <p role="alert" className="text-sm text-destructive">{formError}</p> : null}<DialogFooter><Button type="button" variant="outline" onClick={() => setRemoveMemberTarget(null)} disabled={submitting}>Cancel</Button><Button type="button" variant="destructive" onClick={() => void confirmRemove()} disabled={submitting}>{submitting ? 'Removing...' : 'Remove member'}</Button></DialogFooter></DialogContent></Dialog>
     </>
