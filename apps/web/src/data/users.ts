@@ -9,14 +9,16 @@ export const demoUsers: (SessionUser & { password: string })[] = [
     password: DEMO_PASSWORD,
     role: 'owner',
     shopIds: ['main', 'beach'],
+    shops: [],
   },
   {
     id: 'u-staff',
     name: 'Anjali P',
     email: 'staff@smartdukaan.in',
     password: DEMO_PASSWORD,
-    role: 'employee',
+    role: 'staff',
     shopIds: ['main'],
+    shops: [],
   },
 ]
 

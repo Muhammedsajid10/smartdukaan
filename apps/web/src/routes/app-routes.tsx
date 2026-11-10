@@ -1,8 +1,10 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { LoadingBlock } from '@/components/shared/common'
+import { AuthLoadingScreen } from '@/components/auth/auth-loading-screen'
 import { useAuth } from '@/context/auth-context'
 import { DemoStoreProvider } from '@/context/demo-store'
+import { ShopProvider } from '@/context/shop-context'
 import { AppLayout } from '@/layouts/app-layout'
 import type { Role } from '@/types/domain'
 
@@ -14,6 +16,8 @@ const DashboardPage = lazy(() => import('@/pages/dashboard-page').then((module) 
 const DeniedPage = lazy(() => import('@/pages/denied-page').then((module) => ({ default: module.DeniedPage })))
 const ExpensesPage = lazy(() => import('@/pages/expenses-page').then((module) => ({ default: module.ExpensesPage })))
 const LoginPage = lazy(() => import('@/pages/login-page').then((module) => ({ default: module.LoginPage })))
+const MemberManagementPage = lazy(() => import('@/pages/member-management-page').then((module) => ({ default: module.MemberManagementPage })))
+const RegisterPage = lazy(() => import('@/pages/register-page').then((module) => ({ default: module.RegisterPage })))
 const NotFoundPage = lazy(() => import('@/pages/not-found-page').then((module) => ({ default: module.NotFoundPage })))
 const OnlineTransferPage = lazy(() => import('@/pages/online-transfer-page').then((module) => ({ default: module.OnlineTransferPage })))
 const PosPage = lazy(() => import('@/pages/pos-page').then((module) => ({ default: module.PosPage })))
@@ -30,9 +34,15 @@ function RouteSuspense({ children }: { children: ReactNode }) {
   return <Suspense fallback={<LoadingBlock />}>{children}</Suspense>
 }
 
+function AuthRouteSuspense({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<AuthLoadingScreen />}>{children}</Suspense>
+}
+
 function RequireAuth() {
-  const { user } = useAuth()
-  if (!user) return <Navigate to="/login" replace />
+  const { user, loading } = useAuth()
+  const location = useLocation()
+  if (loading) return <LoadingBlock label="Restoring your session" />
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />
   return <Outlet />
 }
 
@@ -48,14 +58,23 @@ export function AppRoutes() {
       <Route
         path="/login"
         element={
-          <RouteSuspense>
+          <AuthRouteSuspense>
             <LoginPage />
-          </RouteSuspense>
+          </AuthRouteSuspense>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <AuthRouteSuspense>
+            <RegisterPage />
+          </AuthRouteSuspense>
         }
       />
       <Route element={<RequireAuth />}>
         <Route element={<DemoStoreProvider />}>
-          <Route element={<AppLayout />}>
+          <Route element={<ShopProvider />}>
+            <Route element={<AppLayout />}>
             <Route
               element={
                 <RouteSuspense>
@@ -74,6 +93,7 @@ export function AppRoutes() {
               <Route path="online-transfer" element={<OnlineTransferPage />} />
               <Route path="customers" element={<CustomersPage />} />
               <Route path="customers/:customerId" element={<CustomerDetailPage />} />
+              <Route path="members" element={<MemberManagementPage />} />
               <Route path="services" element={<ServicesPage />} />
               <Route path="daily-closing" element={<DailyClosingPage />} />
               <Route element={<RequireRole allow={['owner']} />}>
@@ -82,6 +102,7 @@ export function AppRoutes() {
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
+            </Route>
             </Route>
           </Route>
         </Route>

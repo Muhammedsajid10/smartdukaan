@@ -1,13 +1,14 @@
 import { NavLink } from 'react-router-dom'
 import { navItems, type NavItem } from '@/data/navigation'
 import { useAuth } from '@/context/auth-context'
+import { useShopManagement } from '@/context/shop-context'
 import { cn } from '@/lib/utils'
 
 const sections: { label: string; routes: string[] }[] = [
   { label: 'Overview', routes: ['/'] },
   { label: 'Sales', routes: ['/pos', '/ai-inventory'] },
   { label: 'Inventory', routes: ['/products', '/purchases', '/stock-count'] },
-  { label: 'Counter', routes: ['/recharge', '/online-transfer', '/customers', '/services'] },
+  { label: 'Counter', routes: ['/recharge', '/online-transfer', '/customers', '/services', '/members'] },
   { label: 'Books', routes: ['/expenses', '/daily-closing', '/reports', '/settings'] },
 ]
 
@@ -26,7 +27,9 @@ export function BrandMark({ className }: { className?: string }) {
 
 export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
   const { user } = useAuth()
-  const items = navItems.filter((item) => (user ? item.roles.includes(user.role) : false))
+  const { activeShopId, shops } = useShopManagement()
+  const activeRole = shops.find(({ shop }) => shop._id === activeShopId)?.role ?? user?.role
+  const items = navItems.filter((item) => (activeRole ? item.roles.includes(activeRole) : false))
   const claimed = new Set(sections.flatMap((section) => section.routes))
   const grouped = sections
     .map((section) => ({
