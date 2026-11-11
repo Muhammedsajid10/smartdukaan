@@ -20,7 +20,14 @@ export const validate = (schema: z.ZodObject<z.ZodRawShape>) => {
 
     if (result.data.body) req.body = result.data.body as Record<string, unknown>;
     if (result.data.params) req.params = result.data.params as Record<string, string>;
-    if (result.data.query) req.query = result.data.query as Record<string, string>;
+    if (result.data.query) {
+      Object.defineProperty(req, 'query', {
+        value: result.data.query,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
+    }
 
     next();
   };

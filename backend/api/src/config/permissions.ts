@@ -10,6 +10,7 @@ export type Permission =
   | 'pos:create'
   | 'inventory:view'
   | 'inventory:update'
+  | 'inventory:adjust'
   | 'reports:view'
   | 'expenses:create'
   | 'expenses:view';
@@ -25,6 +26,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'pos:create',
     'inventory:view',
     'inventory:update',
+    'inventory:adjust',
     'reports:view',
     'expenses:create',
     'expenses:view',
@@ -38,6 +40,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'pos:create',
     'inventory:view',
     'inventory:update',
+    'inventory:adjust',
     'reports:view',
     'expenses:create',
     'expenses:view',
@@ -48,6 +51,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'pos:create',
     'inventory:view',
     'inventory:update',
+    'inventory:adjust',
     'reports:view',
     'expenses:create',
     'expenses:view',

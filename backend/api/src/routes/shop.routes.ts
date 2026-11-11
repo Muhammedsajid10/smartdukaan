@@ -21,6 +21,8 @@ import {
   updateMember,
   removeMember,
 } from '../controllers/shop.controller.js';
+import productRoutes from './product.routes.js';
+import inventoryRoutes from './inventory.routes.js';
 
 const router = Router();
 
@@ -76,5 +78,9 @@ router.delete(
   authorize('members:remove'),
   removeMember
 );
+
+// Nested Product & Inventory Routes
+router.use('/:shopId/products', productRoutes);
+router.use('/:shopId/inventory', inventoryRoutes);
 
 export default router;
