@@ -10,7 +10,9 @@ import { listProducts, type ProductRecord } from '@/services/product-service'
 import { adjustStock, inventoryErrorMessage, listInventory, type InventoryItem } from '@/services/inventory-service'
 
 export function StockCountPage() {
-  const { activeShopId } = useShopManagement()
+  const { activeShopId, shops } = useShopManagement()
+  const activeRole = shops.find(({ shop }) => shop._id === activeShopId)?.role
+  const canAdjustInventory = activeRole === 'owner' || activeRole === 'admin' || activeRole === 'manager'
   const [params] = useSearchParams()
   const [products, setProducts] = useState<ProductRecord[]>([])
   const [inventory, setInventory] = useState<InventoryItem[]>([])
@@ -43,6 +45,7 @@ export function StockCountPage() {
   const current = inventory.find((item) => item.productId === productId && item.variantId === targetVariantId)
 
   async function save() {
+    if (!canAdjustInventory) return
     const parsed = Number(quantity)
     if (!productId) return setError('Select a product.')
     if (!Number.isInteger(parsed) || parsed <= 0) {
@@ -67,6 +70,7 @@ export function StockCountPage() {
   if (!activeShopId) return <><PageHeader title="Stock adjustment" /><EmptyState title="No shop selected" body="Select an accessible shop before adjusting inventory." /></>
   if (loading) return <LoadingBlock label="Loading inventory" />
   if (error && products.length === 0) return <><PageHeader title="Stock adjustment" /><ErrorState title="Could not load inventory" body={error} /></>
+  if (!canAdjustInventory) return <><PageHeader title="Stock adjustment" /><EmptyState title="Stock adjustments are restricted" body="Your role can view inventory but cannot adjust stock. Ask a shop owner, admin, or manager for access." /></>
 
   return <>
     <PageHeader title="Stock adjustment" description="Apply a confirmed increase or decrease through the inventory API." />
