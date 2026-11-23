@@ -13,7 +13,16 @@ export type Permission =
   | 'inventory:adjust'
   | 'reports:view'
   | 'expenses:create'
-  | 'expenses:view';
+  | 'expenses:view'
+  | 'suppliers:view'
+  | 'suppliers:manage'
+  | 'purchases:view'
+  | 'purchases:create'
+  | 'purchases:edit'
+  | 'purchases:confirm'
+  | 'purchases:receive'
+  | 'purchases:cancel'
+  | 'purchases:pay';
 
 const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   owner: [
@@ -30,6 +39,15 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'reports:view',
     'expenses:create',
     'expenses:view',
+    'suppliers:view',
+    'suppliers:manage',
+    'purchases:view',
+    'purchases:create',
+    'purchases:edit',
+    'purchases:confirm',
+    'purchases:receive',
+    'purchases:cancel',
+    'purchases:pay',
   ],
   admin: [
     'shop:view',
@@ -44,6 +62,15 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'reports:view',
     'expenses:create',
     'expenses:view',
+    'suppliers:view',
+    'suppliers:manage',
+    'purchases:view',
+    'purchases:create',
+    'purchases:edit',
+    'purchases:confirm',
+    'purchases:receive',
+    'purchases:cancel',
+    'purchases:pay',
   ],
   manager: [
     'shop:view',
@@ -55,6 +82,15 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'reports:view',
     'expenses:create',
     'expenses:view',
+    'suppliers:view',
+    'suppliers:manage',
+    'purchases:view',
+    'purchases:create',
+    'purchases:edit',
+    'purchases:confirm',
+    'purchases:receive',
+    'purchases:cancel',
+    'purchases:pay',
   ],
   cashier: [
     'shop:view',
