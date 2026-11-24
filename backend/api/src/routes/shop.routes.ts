@@ -23,6 +23,8 @@ import {
 } from '../controllers/shop.controller.js';
 import productRoutes from './product.routes.js';
 import inventoryRoutes from './inventory.routes.js';
+import supplierRoutes from './supplier.routes.js';
+import purchaseRoutes from './purchase.routes.js';
 
 const router = Router();
 
@@ -79,8 +81,10 @@ router.delete(
   removeMember
 );
 
-// Nested Product & Inventory Routes
+// Nested Product, Inventory, Supplier & Purchase Routes
 router.use('/:shopId/products', productRoutes);
 router.use('/:shopId/inventory', inventoryRoutes);
+router.use('/:shopId/suppliers', supplierRoutes);
+router.use('/:shopId/purchases', purchaseRoutes);
 
 export default router;

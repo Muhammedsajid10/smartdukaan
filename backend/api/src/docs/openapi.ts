@@ -3,7 +3,7 @@ export const openApiSpec = {
   "info": {
     "title": "SmartDukaan API",
     "version": "1.0.0",
-    "description": "\n# SmartDukaan API Documentation (Phase 1 & Phase 2)\n\nSmartDukaan is a multi-tenant mobile retail shop management and POS SaaS application tailored for mobile shops in Kerala, India.\n\n## Authentication Overview\n- **Access Tokens:** Short-lived JWTs (15 minutes). Sent in the `Authorization` header as `Bearer <token>`.\n- **Refresh Tokens:** Long-lived (7 days). Distributed automatically via `HttpOnly`, `SameSite=strict`, secure cookies named `sd_refresh`.\n- **Token Rotation:** Every `POST /api/v1/auth/refresh` consumes the old refresh token and issues a new one.\n- **Replay Detection:** If an old refresh token is reused, all active sessions for that user are immediately invalidated.\n\n## Multi-Tenant Architecture\n- Every user belongs to one or more shops via a **ShopMembership**.\n- Accessing any shop-scoped route (`/api/v1/shops/:shopId/*`) requires:\n  1. Valid Bearer JWT.\n  2. Active membership in the target `shopId` (enforced by `requireShopAccess`).\n  3. Requisite role permissions (enforced by `authorize(permission)`).\n\n## Role Hierarchy\n1. **owner** — Full operational, administrative, and ownership permissions. Can update store settings, assign owners, and manage members.\n2. **admin** — Operational management and employee administration (cannot demote/remove owners or update critical shop settings).\n3. **manager** — Day-to-day shop management, view members, manage POS, inventory, reports, and expenses.\n4. **cashier** — POS billing, view inventory, record expenses.\n5. **staff** — View inventory and basic operational data.\n\n## Phase 3: Product Catalog & Inventory Management\n- **Monetary Convention:** All monetary amounts (`costPrice`, `sellingPrice`) are stored and exchanged as non-negative integers representing **paise** (₹1.00 = 100 paise).\n- **Shop-Unique Registries:** SKUs and barcodes are enforced shop-unique across both products and variants using dedicated registry collections (`SkuRegistry` and `BarcodeRegistry`).\n- **Product Variants:** Products can be non-variant (single sellable entity with direct inventory) or variant-enabled (e.g. phones with Storage and Color attributes). For variant-enabled products, the root selling price defaults to the minimum variant price, and sellable inventory is held strictly at the variant level.\n- **Product Archiving:** Archiving a product frees its SKU and barcode namespace for immediate reuse, while strictly preserving historical inventory and movement records for audit integrity.\n- **Multi-Document ACID Transactions:** Product creation, updates, archiving, variant additions, and manual stock adjustments execute inside MongoDB Atlas replica-set transactions.\n- **Inventory Safety & Optimistic Concurrency:** Stock adjustments enforce conditional version checks and ensure available stock (`quantityOnHand - reservedQuantity`) cannot drop below zero. Concurrent conflicts return HTTP 409 Conflict.\n- **Append-Only Audit Ledger:** Stock movements are strictly immutable with signed deltas, before/after snapshots, populated user audit information, and deterministic sorting.\n",
+    "description": "\n# SmartDukaan API Documentation (Phase 1 & Phase 2)\n\nSmartDukaan is a multi-tenant mobile retail shop management and POS SaaS application tailored for mobile shops in Kerala, India.\n\n## Authentication Overview\n- **Access Tokens:** Short-lived JWTs (15 minutes). Sent in the `Authorization` header as `Bearer <token>`.\n- **Refresh Tokens:** Long-lived (7 days). Distributed automatically via `HttpOnly`, `SameSite=strict`, secure cookies named `sd_refresh`.\n- **Token Rotation:** Every `POST /api/v1/auth/refresh` consumes the old refresh token and issues a new one.\n- **Replay Detection:** If an old refresh token is reused, all active sessions for that user are immediately invalidated.\n\n## Multi-Tenant Architecture\n- Every user belongs to one or more shops via a **ShopMembership**.\n- Accessing any shop-scoped route (`/api/v1/shops/:shopId/*`) requires:\n  1. Valid Bearer JWT.\n  2. Active membership in the target `shopId` (enforced by `requireShopAccess`).\n  3. Requisite role permissions (enforced by `authorize(permission)`).\n\n## Role Hierarchy\n1. **owner** — Full operational, administrative, and ownership permissions. Can update store settings, assign owners, and manage members.\n2. **admin** — Operational management and employee administration (cannot demote/remove owners or update critical shop settings).\n3. **manager** — Day-to-day shop management, view members, manage POS, inventory, reports, and expenses.\n4. **cashier** — POS billing, view inventory, record expenses.\n5. **staff** — View inventory and basic operational data.\n\n## Phase 3: Product Catalog & Inventory Management\n- **Monetary Convention:** All monetary amounts (`costPrice`, `sellingPrice`) are stored and exchanged as non-negative integers representing **paise** (₹1.00 = 100 paise).\n- **Shop-Unique Registries:** SKUs and barcodes are enforced shop-unique across both products and variants using dedicated registry collections (`SkuRegistry` and `BarcodeRegistry`).\n- **Product Variants:** Products can be non-variant (single sellable entity with direct inventory) or variant-enabled (e.g. phones with Storage and Color attributes). For variant-enabled products, the root selling price defaults to the minimum variant price, and sellable inventory is held strictly at the variant level.\n- **Product Archiving:** Archiving a product frees its SKU and barcode namespace for immediate reuse, while strictly preserving historical inventory and movement records for audit integrity.\n- **Multi-Document ACID Transactions:** Product creation, updates, archiving, variant additions, and manual stock adjustments execute inside MongoDB Atlas replica-set transactions.\n- **Inventory Safety & Optimistic Concurrency:** Stock adjustments enforce conditional version checks and ensure available stock (`quantityOnHand - reservedQuantity`) cannot drop below zero. Concurrent conflicts return HTTP 409 Conflict.\n- **Append-Only Audit Ledger:** Stock movements are strictly immutable with signed deltas, before/after snapshots, populated user audit information, and deterministic sorting.\n\n## Phase 4: Purchase Management, Supplier Directory & Inventory Inbound\n- **Monetary Convention:** All purchase line items and totals (`unitCostPaise`, `discountPaise`, `lineSubtotalPaise`, `lineTaxPaise`, `lineTotalPaise`, `subtotalPaise`, `totalDiscountPaise`, `totalTaxPaise`, `grandTotalPaise`, `paidAmountPaise`) are stored and computed in integer **paise** (₹1.00 = 100 paise).\n- **Tax Modes:** Line items support either `exclusive` (tax added onto discounted subtotal) or `inclusive` (tax extracted from discounted total) calculation modes.\n- **Phase 4A: Supplier Management:** Tenant-scoped supplier directory with optional 15-character Indian GSTIN validation. Suppliers can be soft-deactivated, preserving purchase history while blocking new purchase orders.\n- **Phase 4B: Purchase Lifecycle & Payments:** Purchases transition through `draft` -> `confirmed` -> `partially_received` / `received`. Cancellations are permitted only for unpaid drafts and unreceived confirmed orders. Payment recording is atomic, restricted to confirmed or received non-empty purchases, and protected against concurrency races and draft tampering.\n- **Phase 4C: Two-Phase Stock Receiving & Inventory Integration:** Two-phase idempotent receiving against confirmed purchases. Atomically increases variant/product `quantityOnHand`, records immutable `StockMovement` ledger entries with `PURCHASE_RECEIVE` action, and logs idempotency-protected `PurchaseReceipt` records. Automatic transitions between `confirmed`, `partially_received`, and `received`.\n- **Phase 4D: Secure Cloudflare R2 Purchase Attachments:** Secure multi-document bill/invoice uploads via private S3-compatible Cloudflare R2 object storage. Enforces magic-byte validation, extension whitelist, max 10 active attachments per purchase, two-phase recoverable deletion (`active` -> `deleting` -> R2 deletion -> `$pull`), and 60-second presigned download URLs.\n",
     "contact": {
       "name": "SmartDukaan Engineering Team",
       "email": "dev@smartdukaan.com"
@@ -43,6 +43,14 @@ export const openApiSpec = {
     {
       "name": "Inventory Management",
       "description": "Real-time stock levels, multi-document atomic adjustments, low-stock alerts, and append-only audit ledger"
+    },
+    {
+      "name": "Supplier Management",
+      "description": "Supplier directory lifecycle, contact details, Indian GSTIN validation, and soft-deactivation"
+    },
+    {
+      "name": "Purchase Management",
+      "description": "Purchase order lifecycle, financial calculation in paise, payment recording, two-phase receiving with stock ledger integration, and private Cloudflare R2 attachments"
     }
   ],
   "paths": {
@@ -2240,6 +2248,1720 @@ export const openApiSpec = {
           }
         }
       }
+    },
+    "/shops/{shopId}/suppliers": {
+      "get": {
+        "tags": [
+          "Supplier Management"
+        ],
+        "summary": "List Suppliers",
+        "description": "Retrieves a paginated list of suppliers for the shop with filtering and search.\n*Permission required:* `suppliers:view` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            },
+            "description": "24-character hexadecimal Shop ID"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Search by supplier name, phone, email, or GSTIN"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive"
+              ]
+            },
+            "description": "Filter by supplier status"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1
+            },
+            "description": "Page number"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 100
+            },
+            "description": "Items per page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suppliers successfully retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `suppliers:view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Supplier Management"
+        ],
+        "summary": "Create Supplier",
+        "description": "Creates a new supplier directory entry for the shop with optional GSTIN validation.\n*Permission required:* `suppliers:manage` (owner, admin).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Supplier successfully created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (e.g. invalid GSTIN format).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `suppliers:manage`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/suppliers/{supplierId}": {
+      "get": {
+        "tags": [
+          "Supplier Management"
+        ],
+        "summary": "Get Supplier Details",
+        "description": "Retrieves detailed information for a single supplier by ID.\n*Permission required:* `suppliers:view` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "supplierId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Supplier details returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `suppliers:view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Supplier not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Supplier Management"
+        ],
+        "summary": "Update Supplier",
+        "description": "Updates supplier fields such as name, phone, address, GSTIN, or status.\n*Permission required:* `suppliers:manage` (owner, admin).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "supplierId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSupplierInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Supplier successfully updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `suppliers:manage`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Supplier not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Supplier Management"
+        ],
+        "summary": "Deactivate Supplier (Soft Deactivation)",
+        "description": "Soft-deactivates a supplier by setting `status: 'inactive'`. Inactive suppliers cannot be linked to new purchases, but their historical purchase records remain intact.\n*Permission required:* `suppliers:manage` (owner, admin).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "supplierId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Supplier deactivated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `suppliers:manage`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Supplier not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases": {
+      "get": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "List Purchases",
+        "description": "Retrieves a paginated list of purchases with filtering by status, supplier, and date range.\n*Permission required:* `purchases:view` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "confirmed",
+                "partially_received",
+                "received",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchases retrieved successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Create Purchase Draft",
+        "description": "Creates a new purchase in `draft` status. Computes all line item subtotals, tax amounts, and grand total in integer paise.\n*Permission required:* `purchases:create` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Purchase draft created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (e.g. duplicate line item for same product/variant).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:create`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referenced supplier or product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Domain validation error (e.g. supplier is inactive, product is archived, discount exceeds line amount).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}": {
+      "get": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Get Purchase Details",
+        "description": "Retrieves complete details of a purchase including line items, financial totals in paise, payment status, and attachment summaries.\n*Permission required:* `purchases:view` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase details returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Update Purchase Draft",
+        "description": "Updates line items, tax mode, supplier, invoice number, or notes on an existing purchase.\n*Rules & Guards:*\n- Only purchases in `draft` status may be edited.\n- Editing is strictly rejected with HTTP 409 if a payment has already been recorded.\n*Permission required:* `purchases:edit` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase draft updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase or referenced product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: purchase is already confirmed, cancelled, or paid (`PURCHASE_CANNOT_BE_EDITED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Domain error (e.g. inactive supplier or discount exceeds subtotal).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/confirm": {
+      "post": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Confirm Purchase Draft",
+        "description": "Transitions a purchase from `draft` to `confirmed`. Confirmed purchases lock line items and become eligible for stock receiving and payment recording.\n*Permission required:* `purchases:confirm` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase confirmed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:confirm`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: purchase is not in draft status (`INVALID_STATUS_TRANSITION`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/cancel": {
+      "post": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Cancel Purchase",
+        "description": "Cancels a purchase.\n*Protections & Guards:*\n- Cannot cancel a purchase that has recorded payments (returns 409 `CANNOT_CANCEL_PAID_PURCHASE`).\n- Cannot cancel a purchase after stock has been received (returns 409 `CANNOT_CANCEL_AFTER_RECEIVE`).\n- Managers cannot cancel draft purchases created by another employee.\n*Permission required:* `purchases:cancel` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase cancelled successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:cancel` or manager ownership restriction.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: cannot cancel paid purchase (`CANNOT_CANCEL_PAID_PURCHASE`), received stock (`CANNOT_CANCEL_AFTER_RECEIVE`), or already cancelled (`PURCHASE_ALREADY_CANCELLED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/pay": {
+      "post": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Record Purchase Payment",
+        "description": "Atomically records full payment for a purchase in `confirmed`, `partially_received`, or `received` status.\n*Protections:*\n- Rejects payment if grand total is zero or purchase has no line items (400 `EMPTY_PURCHASE_PAYMENT`).\n- Uses atomic database conditional filters on grandTotal and status to prevent race conditions with concurrent draft edits or double payments.\n*Permission required:* `purchases:pay` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayPurchaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Payment recorded successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or purchase has no items / zero grand total (`EMPTY_PURCHASE_PAYMENT`, `INVALID_PAYMENT_AMOUNT`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:pay`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: payment already recorded (`PAYMENT_ALREADY_RECORDED`), purchase cancelled, or purchase modified concurrently (`CONCURRENT_MODIFICATION`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/receive": {
+      "post": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Receive Stock for Purchase",
+        "description": "Receives partial or full line items for a confirmed purchase inside an ACID multi-document replica-set transaction.\n*Actions performed atomically:*\n1. Increases `receivedQuantity` on purchase items.\n2. Transitions purchase status to `partially_received` or `received`.\n3. Increments variant or product `quantityOnHand` in Inventory.\n4. Appends immutable `StockMovement` audit ledger records with action `PURCHASE_RECEIVE`.\n5. Persists an idempotent `PurchaseReceipt` record.\n*Idempotency:*\nMandatory `idempotencyKey` UUID v4 header/body. Identical retries replay the saved receipt safely without double-incrementing stock.\n*Permission required:* `purchases:receive` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivePurchaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stock received and inventory incremented successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error (e.g. invalid UUID idempotency key, duplicate line items).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:receive`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase or line item not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: receiving exceeds ordered quantity (`RECEIVE_EXCEEDS_ORDER`), idempotency key reused with different items (`IDEMPOTENCY_KEY_REUSE_PAYLOAD_MISMATCH`), purchase not confirmed, or concurrent modification (`CONCURRENT_MODIFICATION`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Domain error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/receipts": {
+      "get": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "List Purchase Receipts",
+        "description": "Retrieves the history of all stock receipts recorded against this purchase in reverse chronological order.\n*Permission required:* `purchases:view` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receipts list returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/attachments": {
+      "post": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Upload Purchase Attachment",
+        "description": "Uploads a document or invoice attachment to Cloudflare R2 private bucket and stores metadata on the purchase.\n*Validation & Security Rules:*\n- Supported formats: PDF (`application/pdf`), JPEG (`image/jpeg`), PNG (`image/png`), WebP (`image/webp`).\n- Strict magic-byte detection; rejects scripts, HTML, and executables.\n- Max file size: 10 MiB (10,485,760 bytes).\n- Capacity: maximum 10 active attachments per purchase. Blocked with 409 (`ATTACHMENT_CAPACITY_BLOCKED`) if pending deletions exist.\n- Compensation: deletes orphaned R2 object if MongoDB metadata persistence fails.\n*Permission required:* `purchases:edit` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Binary file (PDF, JPEG, PNG, WebP up to 10 MiB)"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "invoice",
+                      "bill",
+                      "delivery_document",
+                      "other"
+                    ],
+                    "default": "bill",
+                    "description": "Attachment category"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Attachment uploaded successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "File validation error (`ATTACHMENT_LIMIT_EXCEEDED`, `ATTACHMENT_FILE_TOO_LARGE`, `ATTACHMENT_INVALID_FILE_TYPE`, `ATTACHMENT_MALICIOUS_CONTENT`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Capacity limit reached (`MAX_ATTACHMENTS_EXCEEDED`) or blocked by pending deletions (`ATTACHMENT_CAPACITY_BLOCKED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable entity (e.g. file missing or MIME mismatch).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Object storage error (`ATTACHMENT_FAILED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "List Purchase Attachments",
+        "description": "Lists all active document attachments for a purchase. Internal R2 keys and pending deletions are excluded.\n*Permission required:* `purchases:view` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active attachments returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/attachments/{attachmentId}/download": {
+      "get": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Get Attachment Presigned Download URL",
+        "description": "Generates a temporary presigned Cloudflare R2 download URL with 60-second validity and Content-Disposition headers for direct browser download.\n*Permission required:* `purchases:view` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Presigned download URL returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentDownloadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:view`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase or attachment not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shops/{shopId}/purchases/{purchaseId}/attachments/{attachmentId}": {
+      "delete": {
+        "tags": [
+          "Purchase Management"
+        ],
+        "summary": "Delete Purchase Attachment",
+        "description": "Safely removes an attachment through a two-phase recoverable execution state machine:\n1. Atomically marks attachment `status: 'deleting'` in MongoDB.\n2. Deletes object from Cloudflare R2 (treating explicitly identified missing-object `NoSuchKey` as valid cleanup on retries, while preserving deleting state for `NoSuchBucket` or ambiguous storage errors).\n3. Conditionally pulls attachment subdocument from Purchase array.\n*Permission required:* `purchases:edit` (owner, admin, manager).",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "shopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "purchaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attachment deleted successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - requires `purchases:edit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Purchase or attachment not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Object storage deletion failed (`STORAGE_DELETION_FAILED`). Retrying will safely resume cleanup.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4058,6 +5780,979 @@ export const openApiSpec = {
                 "example": 1
               }
             }
+          }
+        }
+      },
+      "SupplierInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "example": "Kerala Mobile Distributors Pvt Ltd"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "example": "+919876543210"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150,
+            "example": "sales@keralamobiles.com"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "MG Road, Ernakulam, Kerala 682016"
+          },
+          "gstNumber": {
+            "type": "string",
+            "pattern": "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$",
+            "maxLength": 20,
+            "description": "Standard 15-character Indian Goods and Services Tax Identification Number (GSTIN)",
+            "example": "32ABCDE1234F1Z5"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Official Apple & Samsung wholesale distributor in Kerala"
+          }
+        }
+      },
+      "UpdateSupplierInput": {
+        "type": "object",
+        "description": "At least one field must be provided for update",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "example": "Kerala Mobile Distributors Pvt Ltd"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20,
+            "example": "+919876543210"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150,
+            "example": "sales@keralamobiles.com"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "MG Road, Ernakulam, Kerala 682016"
+          },
+          "gstNumber": {
+            "type": "string",
+            "pattern": "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$",
+            "maxLength": 20,
+            "example": "32ABCDE1234F1Z5"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Updated credit terms to Net 30"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "example": "active"
+          }
+        }
+      },
+      "SupplierResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "_id": {
+                "type": "string",
+                "example": "6725ea1b2c3d4e5f6a7b8c01"
+              },
+              "shopId": {
+                "type": "string",
+                "example": "6720ea1b2c3d4e5f6a7b8c99"
+              },
+              "name": {
+                "type": "string",
+                "example": "Kerala Mobile Distributors Pvt Ltd"
+              },
+              "phone": {
+                "type": "string",
+                "example": "+919876543210"
+              },
+              "email": {
+                "type": "string",
+                "example": "sales@keralamobiles.com"
+              },
+              "address": {
+                "type": "string",
+                "example": "MG Road, Ernakulam, Kerala 682016"
+              },
+              "gstNumber": {
+                "type": "string",
+                "example": "32ABCDE1234F1Z5"
+              },
+              "notes": {
+                "type": "string",
+                "example": "Official Apple & Samsung distributor"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "inactive"
+                ],
+                "example": "active"
+              },
+              "createdBy": {
+                "type": "string",
+                "example": "6721ea1b2c3d4e5f6a7b8c90"
+              },
+              "updatedBy": {
+                "type": "string",
+                "example": "6721ea1b2c3d4e5f6a7b8c90"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-20T10:00:00.000Z"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-20T10:00:00.000Z"
+              }
+            }
+          },
+          "message": {
+            "type": "string",
+            "example": "Supplier created successfully"
+          }
+        }
+      },
+      "SupplierListResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "suppliers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "_id": {
+                      "type": "string",
+                      "example": "6725ea1b2c3d4e5f6a7b8c01"
+                    },
+                    "shopId": {
+                      "type": "string",
+                      "example": "6720ea1b2c3d4e5f6a7b8c99"
+                    },
+                    "name": {
+                      "type": "string",
+                      "example": "Kerala Mobile Distributors Pvt Ltd"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "example": "+919876543210"
+                    },
+                    "email": {
+                      "type": "string",
+                      "example": "sales@keralamobiles.com"
+                    },
+                    "address": {
+                      "type": "string",
+                      "example": "MG Road, Ernakulam, Kerala 682016"
+                    },
+                    "gstNumber": {
+                      "type": "string",
+                      "example": "32ABCDE1234F1Z5"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "inactive"
+                      ],
+                      "example": "active"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer",
+                "example": 15
+              },
+              "page": {
+                "type": "integer",
+                "example": 1
+              },
+              "limit": {
+                "type": "integer",
+                "example": 50
+              },
+              "totalPages": {
+                "type": "integer",
+                "example": 1
+              }
+            }
+          }
+        }
+      },
+      "PurchaseItemInput": {
+        "type": "object",
+        "required": [
+          "productId",
+          "orderedQuantity",
+          "unitCostPaise"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{24}$",
+            "description": "24-character Product ID",
+            "example": "6722ea1b2c3d4e5f6a7b8c00"
+          },
+          "variantId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{24}$",
+            "nullable": true,
+            "description": "24-character Variant ID (required if product has variants, null if non-variant)",
+            "example": "6722ea1b2c3d4e5f6a7b8c01"
+          },
+          "orderedQuantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Ordered quantity (positive integer)",
+            "example": 10
+          },
+          "unitCostPaise": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Cost per unit in integer paise (₹110,000.00 = 11,000,000 paise)",
+            "example": 11000000
+          },
+          "taxRatePct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0,
+            "description": "Tax percentage applied to this line item (e.g. 18 for 18% GST)",
+            "example": 18
+          },
+          "discountPaise": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Total discount for this line item in paise. Cannot exceed (orderedQuantity * unitCostPaise)",
+            "example": 1000000
+          }
+        }
+      },
+      "CreatePurchaseInput": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{24}$",
+            "nullable": true,
+            "description": "Optional Supplier ID. Must belong to active supplier in this shop.",
+            "example": "6725ea1b2c3d4e5f6a7b8c01"
+          },
+          "invoiceNumber": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "INV-2026-8812"
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-20T10:00:00.000Z"
+          },
+          "taxMode": {
+            "type": "string",
+            "enum": [
+              "exclusive",
+              "inclusive"
+            ],
+            "default": "exclusive",
+            "description": "Tax calculation mode: 'exclusive' adds tax onto discounted subtotal; 'inclusive' extracts tax from discounted total.",
+            "example": "exclusive"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseItemInput"
+            },
+            "default": []
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Pre-order consignment for Onam festival sale"
+          }
+        }
+      },
+      "UpdatePurchaseInput": {
+        "type": "object",
+        "description": "At least one field must be provided. Allowed only while purchase is in 'draft' status and unpaid.",
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{24}$",
+            "nullable": true,
+            "example": "6725ea1b2c3d4e5f6a7b8c01"
+          },
+          "invoiceNumber": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "INV-2026-8812-REV1"
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-20T10:00:00.000Z"
+          },
+          "taxMode": {
+            "type": "string",
+            "enum": [
+              "exclusive",
+              "inclusive"
+            ],
+            "example": "exclusive"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseItemInput"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Revised quantity after vendor confirmation"
+          }
+        }
+      },
+      "PurchaseItemResponse": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string",
+            "example": "6726ea1b2c3d4e5f6a7b8c11"
+          },
+          "productId": {
+            "type": "string",
+            "example": "6722ea1b2c3d4e5f6a7b8c00"
+          },
+          "variantId": {
+            "type": "string",
+            "nullable": true,
+            "example": "6722ea1b2c3d4e5f6a7b8c01"
+          },
+          "productName": {
+            "type": "string",
+            "example": "iPhone 15 Pro"
+          },
+          "variantName": {
+            "type": "string",
+            "example": "Natural Titanium 256GB"
+          },
+          "sku": {
+            "type": "string",
+            "example": "IPHONE15P-V1"
+          },
+          "orderedQuantity": {
+            "type": "integer",
+            "example": 10
+          },
+          "receivedQuantity": {
+            "type": "integer",
+            "example": 0
+          },
+          "unitCostPaise": {
+            "type": "integer",
+            "example": 11000000
+          },
+          "taxRatePct": {
+            "type": "number",
+            "example": 18
+          },
+          "discountPaise": {
+            "type": "integer",
+            "example": 1000000
+          },
+          "lineSubtotalPaise": {
+            "type": "integer",
+            "example": 109000000
+          },
+          "lineTaxPaise": {
+            "type": "integer",
+            "example": 19620000
+          },
+          "lineTotalPaise": {
+            "type": "integer",
+            "example": 128620000
+          }
+        }
+      },
+      "PurchasePaymentResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "paid",
+              "partial"
+            ],
+            "example": "unpaid"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "upi",
+              "bank_transfer",
+              "other"
+            ],
+            "example": "bank_transfer"
+          },
+          "paidAmountPaise": {
+            "type": "integer",
+            "example": 128620000
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-20T12:00:00.000Z"
+          },
+          "paymentReference": {
+            "type": "string",
+            "example": "NEFT-HDFC-9921448"
+          },
+          "recordedBy": {
+            "type": "string",
+            "example": "6721ea1b2c3d4e5f6a7b8c90"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-20T12:00:00.000Z"
+          }
+        }
+      },
+      "AttachmentItemResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "6727ea1b2c3d4e5f6a7b8c22"
+          },
+          "originalName": {
+            "type": "string",
+            "example": "tax_invoice_2026_001.pdf"
+          },
+          "contentType": {
+            "type": "string",
+            "example": "application/pdf"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "example": 245800
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "bill",
+              "delivery_document",
+              "other"
+            ],
+            "example": "invoice"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deleting"
+            ],
+            "example": "active"
+          },
+          "uploadedBy": {
+            "type": "string",
+            "example": "6721ea1b2c3d4e5f6a7b8c90"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-20T11:00:00.000Z"
+          }
+        }
+      },
+      "PurchaseResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "_id": {
+                "type": "string",
+                "example": "6728ea1b2c3d4e5f6a7b8c33"
+              },
+              "shopId": {
+                "type": "string",
+                "example": "6720ea1b2c3d4e5f6a7b8c99"
+              },
+              "supplierId": {
+                "type": "string",
+                "nullable": true,
+                "example": "6725ea1b2c3d4e5f6a7b8c01"
+              },
+              "supplierName": {
+                "type": "string",
+                "example": "Kerala Mobile Distributors Pvt Ltd"
+              },
+              "invoiceNumber": {
+                "type": "string",
+                "example": "INV-2026-8812"
+              },
+              "purchaseDate": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-20T10:00:00.000Z"
+              },
+              "taxMode": {
+                "type": "string",
+                "enum": [
+                  "exclusive",
+                  "inclusive"
+                ],
+                "example": "exclusive"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "confirmed",
+                  "partially_received",
+                  "received",
+                  "cancelled"
+                ],
+                "example": "draft"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PurchaseItemResponse"
+                }
+              },
+              "payment": {
+                "$ref": "#/components/schemas/PurchasePaymentResponse"
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AttachmentItemResponse"
+                }
+              },
+              "subtotalPaise": {
+                "type": "integer",
+                "example": 110000000
+              },
+              "totalDiscountPaise": {
+                "type": "integer",
+                "example": 1000000
+              },
+              "totalTaxPaise": {
+                "type": "integer",
+                "example": 19620000
+              },
+              "grandTotalPaise": {
+                "type": "integer",
+                "example": 128620000
+              },
+              "notes": {
+                "type": "string",
+                "example": "Pre-order consignment for Onam festival sale"
+              },
+              "createdBy": {
+                "type": "string",
+                "example": "6721ea1b2c3d4e5f6a7b8c90"
+              },
+              "updatedBy": {
+                "type": "string",
+                "example": "6721ea1b2c3d4e5f6a7b8c90"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-20T10:00:00.000Z"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-20T10:00:00.000Z"
+              }
+            }
+          },
+          "message": {
+            "type": "string",
+            "example": "Purchase created successfully"
+          }
+        }
+      },
+      "PurchaseListResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "purchases": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PurchaseResponse/properties/data"
+                }
+              },
+              "total": {
+                "type": "integer",
+                "example": 25
+              },
+              "page": {
+                "type": "integer",
+                "example": 1
+              },
+              "limit": {
+                "type": "integer",
+                "example": 50
+              },
+              "totalPages": {
+                "type": "integer",
+                "example": 1
+              }
+            }
+          }
+        }
+      },
+      "PayPurchaseInput": {
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "upi",
+              "bank_transfer",
+              "other"
+            ],
+            "example": "bank_transfer"
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-20T12:00:00.000Z"
+          },
+          "paymentReference": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "NEFT-HDFC-9921448"
+          }
+        }
+      },
+      "ReceivePurchaseItemInput": {
+        "type": "object",
+        "required": [
+          "purchaseItemId",
+          "quantity"
+        ],
+        "properties": {
+          "purchaseItemId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{24}$",
+            "description": "24-character Purchase Line Item ID from purchase.items",
+            "example": "6726ea1b2c3d4e5f6a7b8c11"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Quantity to receive in this batch (positive integer). Total received cannot exceed orderedQuantity.",
+            "example": 5
+          }
+        }
+      },
+      "ReceivePurchaseInput": {
+        "type": "object",
+        "required": [
+          "idempotencyKey",
+          "items"
+        ],
+        "properties": {
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique UUID v4 to guarantee exactly-once stock receiving semantics. Retrying with identical key and items safely replays the receipt without duplicating inventory increments.",
+            "example": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ReceivePurchaseItemInput"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "First consignment delivered in good condition"
+          }
+        }
+      },
+      "ReceiptItemResponse": {
+        "type": "object",
+        "properties": {
+          "purchaseItemId": {
+            "type": "string",
+            "example": "6726ea1b2c3d4e5f6a7b8c11"
+          },
+          "productId": {
+            "type": "string",
+            "example": "6722ea1b2c3d4e5f6a7b8c00"
+          },
+          "variantId": {
+            "type": "string",
+            "nullable": true,
+            "example": "6722ea1b2c3d4e5f6a7b8c01"
+          },
+          "productName": {
+            "type": "string",
+            "example": "iPhone 15 Pro"
+          },
+          "variantName": {
+            "type": "string",
+            "example": "Natural Titanium 256GB"
+          },
+          "sku": {
+            "type": "string",
+            "example": "IPHONE15P-V1"
+          },
+          "quantity": {
+            "type": "integer",
+            "example": 5
+          }
+        }
+      },
+      "ReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "_id": {
+                "type": "string",
+                "example": "6729ea1b2c3d4e5f6a7b8c44"
+              },
+              "shopId": {
+                "type": "string",
+                "example": "6720ea1b2c3d4e5f6a7b8c99"
+              },
+              "purchaseId": {
+                "type": "string",
+                "example": "6728ea1b2c3d4e5f6a7b8c33"
+              },
+              "idempotencyKey": {
+                "type": "string",
+                "format": "uuid",
+                "example": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReceiptItemResponse"
+                }
+              },
+              "notes": {
+                "type": "string",
+                "example": "First consignment delivered in good condition"
+              },
+              "receivedBy": {
+                "type": "string",
+                "example": "6721ea1b2c3d4e5f6a7b8c90"
+              },
+              "receivedAt": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-11-20T14:30:00.000Z"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "message": {
+            "type": "string",
+            "example": "Stock received successfully"
+          }
+        }
+      },
+      "ReceiptListResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptResponse/properties/data"
+            }
+          }
+        }
+      },
+      "AttachmentUploadResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AttachmentItemResponse"
+          },
+          "message": {
+            "type": "string",
+            "example": "Attachment uploaded successfully"
+          }
+        }
+      },
+      "AttachmentListResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentItemResponse"
+            }
+          }
+        }
+      },
+      "AttachmentDownloadResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "downloadUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "Presigned GET URL with 60-second expiration. Directs client directly to Cloudflare R2 private bucket.",
+                "example": "https://smartdukaan-dev.r2.cloudflarestorage.com/shops/6720ea1b2c3d4e5f6a7b8c99/purchases/6728ea1b2c3d4e5f6a7b8c33/attachments/uuid.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=60"
+              },
+              "expiresInSeconds": {
+                "type": "integer",
+                "example": 60
+              },
+              "originalName": {
+                "type": "string",
+                "example": "tax_invoice_2026_001.pdf"
+              },
+              "contentType": {
+                "type": "string",
+                "example": "application/pdf"
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "example": 245800
+              }
+            }
+          }
+        }
+      },
+      "AttachmentDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "success": {
+                "type": "boolean",
+                "example": true
+              },
+              "attachmentId": {
+                "type": "string",
+                "example": "6727ea1b2c3d4e5f6a7b8c22"
+              }
+            }
+          },
+          "message": {
+            "type": "string",
+            "example": "Attachment deleted successfully"
           }
         }
       }
