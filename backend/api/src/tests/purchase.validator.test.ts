@@ -6,6 +6,7 @@ import {
   purchaseIdParamSchema,
   listPurchasesQuerySchema,
   payPurchaseSchema,
+  receivePurchaseSchema,
 } from '../validators/purchase.validator.js';
 
 const VALID_SHOP_ID = '507f1f77bcf86cd799439011';
@@ -458,6 +459,136 @@ describe('Purchase Request Validators (Phase 4B)', () => {
         params: { shopId: VALID_SHOP_ID, purchaseId: 'invalid-id' },
       };
       expect(purchaseIdParamSchema.safeParse(payload).success).toBe(false);
+    });
+  });
+
+  describe('7. receivePurchaseSchema (Phase 4C)', () => {
+    const VALID_UUID = '550e8400-e29b-41d4-a716-446655440000';
+    const VALID_PURCHASE_ITEM_1 = '507f1f77bcf86cd799439021';
+    const VALID_PURCHASE_ITEM_2 = '507f1f77bcf86cd799439022';
+
+    it('7.1 should accept valid receiving payload with single item', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+          items: [{ purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: 5 }],
+          notes: 'Box received in good condition',
+        },
+      };
+
+      const result = receivePurchaseSchema.safeParse(payload);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body.idempotencyKey).toBe(VALID_UUID);
+        expect(result.data.body.items).toHaveLength(1);
+        expect(result.data.body.items[0].quantity).toBe(5);
+      }
+    });
+
+    it('7.2 should accept valid receiving payload with multiple items', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+          items: [
+            { purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: 10 },
+            { purchaseItemId: VALID_PURCHASE_ITEM_2, quantity: 20 },
+          ],
+        },
+      };
+
+      const result = receivePurchaseSchema.safeParse(payload);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body.items).toHaveLength(2);
+      }
+    });
+
+    it('7.3 should reject non-UUID idempotencyKey', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: 'not-a-uuid-string',
+          items: [{ purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: 5 }],
+        },
+      };
+
+      const result = receivePurchaseSchema.safeParse(payload);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0].message).toContain('valid UUID');
+      }
+    });
+
+    it('7.4 should reject missing or empty items array', () => {
+      const emptyItems = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+          items: [],
+        },
+      };
+      expect(receivePurchaseSchema.safeParse(emptyItems).success).toBe(false);
+
+      const noItems = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+        },
+      };
+      expect(receivePurchaseSchema.safeParse(noItems).success).toBe(false);
+    });
+
+    it('7.5 should reject zero or negative receiving quantity', () => {
+      const zeroQty = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+          items: [{ purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: 0 }],
+        },
+      };
+      expect(receivePurchaseSchema.safeParse(zeroQty).success).toBe(false);
+
+      const negQty = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+          items: [{ purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: -2 }],
+        },
+      };
+      expect(receivePurchaseSchema.safeParse(negQty).success).toBe(false);
+    });
+
+    it('7.6 should reject duplicate purchaseItemId within the same receiving request', () => {
+      const duplicateItems = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+          items: [
+            { purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: 5 },
+            { purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: 3 }, // Duplicate!
+          ],
+        },
+      };
+
+      const result = receivePurchaseSchema.safeParse(duplicateItems);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0].message).toContain('Duplicate purchaseItemId');
+      }
+    });
+
+    it('7.7 should reject unknown extra body fields (.strict())', () => {
+      const extraFields = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          idempotencyKey: VALID_UUID,
+          items: [{ purchaseItemId: VALID_PURCHASE_ITEM_1, quantity: 5 }],
+          customField: 'malicious',
+        },
+      };
+      expect(receivePurchaseSchema.safeParse(extraFields).success).toBe(false);
     });
   });
 });

@@ -3,6 +3,7 @@ import {
   PURCHASE_STATUSES,
   TAX_MODES,
   PAYMENT_METHODS,
+  ATTACHMENT_CATEGORIES,
 } from '../models/purchase.model.js';
 import { objectIdSchema } from './product.validator.js';
 
@@ -169,8 +170,83 @@ export const payPurchaseSchema = z.object({
     .strict(),
 });
 
+export const receivePurchaseItemSchema = z
+  .object({
+    purchaseItemId: objectIdSchema,
+    quantity: z
+      .number()
+      .int('Received quantity must be an integer')
+      .positive('Received quantity must be at least 1')
+      .max(1_000_000, 'Received quantity cannot exceed 1,000,000'),
+  })
+  .strict();
+
+/**
+ * Schema for receiving stock against a confirmed purchase.
+ *
+ * NOTE ON IDEMPOTENCY & NOTES:
+ * Receiving notes are captured on initial receipt creation, but excluded from
+ * the canonical idempotency payload hash. A retry with the same key and identical
+ * items/quantities replays the original receipt without overwriting notes.
+ */
+export const receivePurchaseSchema = z.object({
+  params: z.object({
+    shopId: objectIdSchema,
+    purchaseId: objectIdSchema,
+  }),
+  body: z
+    .object({
+      idempotencyKey: z
+        .string()
+        .trim()
+        .uuid('Idempotency key must be a valid UUID'),
+      items: z
+        .array(receivePurchaseItemSchema)
+        .min(1, 'At least one item must be received'),
+      notes: z.string().trim().max(500).optional(),
+    })
+    .strict()
+    .superRefine((data, ctx) => {
+      const seen = new Set<string>();
+      for (let i = 0; i < data.items.length; i++) {
+        const item = data.items[i];
+        if (seen.has(item.purchaseItemId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Duplicate purchaseItemId in receive request',
+            path: ['items', i],
+          });
+        }
+        seen.add(item.purchaseItemId);
+      }
+    }),
+});
+
+export const purchaseAttachmentParamSchema = z.object({
+  params: z.object({
+    shopId: objectIdSchema,
+    purchaseId: objectIdSchema,
+    attachmentId: objectIdSchema,
+  }),
+});
+
+export const uploadAttachmentSchema = z.object({
+  params: z.object({
+    shopId: objectIdSchema,
+    purchaseId: objectIdSchema,
+  }),
+  body: z
+    .object({
+      category: z.enum(ATTACHMENT_CATEGORIES).optional(),
+    })
+    .optional(),
+});
+
 export type PurchaseItemInput = z.infer<typeof purchaseItemInputSchema>;
 export type CreatePurchaseInput = z.infer<typeof createPurchaseSchema>['body'];
 export type UpdatePurchaseInput = z.infer<typeof updatePurchaseSchema>['body'];
 export type ListPurchasesQuery = z.infer<typeof listPurchasesQuerySchema>['query'];
 export type PayPurchaseInput = z.infer<typeof payPurchaseSchema>['body'];
+export type ReceivePurchaseItemInput = z.infer<typeof receivePurchaseItemSchema>;
+export type ReceivePurchaseInput = z.infer<typeof receivePurchaseSchema>['body'];
+export type UploadAttachmentInput = z.infer<typeof uploadAttachmentSchema>['body'];

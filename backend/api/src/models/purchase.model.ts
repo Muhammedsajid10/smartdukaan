@@ -45,14 +45,29 @@ export interface IPurchasePayment {
   recordedAt?: Date;
 }
 
+export const ATTACHMENT_STATUSES = ['active', 'deleting'] as const;
+export type AttachmentStatus = (typeof ATTACHMENT_STATUSES)[number];
+
+export const ATTACHMENT_CATEGORIES = [
+  'invoice',
+  'bill',
+  'delivery_document',
+  'other',
+] as const;
+export type AttachmentCategory = (typeof ATTACHMENT_CATEGORIES)[number];
+
 export interface IPurchaseAttachment {
   _id: Types.ObjectId;
   key: string;
   originalName: string;
   contentType: string;
   sizeBytes: number;
+  category?: AttachmentCategory;
+  status: AttachmentStatus;
   uploadedBy: Types.ObjectId;
   uploadedAt: Date;
+  deletedAt?: Date;
+  deletedBy?: Types.ObjectId;
 }
 
 export interface IPurchase extends Document {
@@ -249,6 +264,16 @@ const attachmentSchema = new Schema<IPurchaseAttachment>(
       required: true,
       min: 0,
     },
+    category: {
+      type: String,
+      enum: ATTACHMENT_CATEGORIES,
+      default: 'bill',
+    },
+    status: {
+      type: String,
+      enum: ATTACHMENT_STATUSES,
+      default: 'active',
+    },
     uploadedBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -257,6 +282,15 @@ const attachmentSchema = new Schema<IPurchaseAttachment>(
     uploadedAt: {
       type: Date,
       default: Date.now,
+    },
+    deletedAt: {
+      type: Date,
+      default: undefined,
+    },
+    deletedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: undefined,
     },
   },
   { _id: true, timestamps: false }
@@ -376,5 +410,6 @@ purchaseSchema.index({ shopId: 1, status: 1, createdAt: -1 });
 purchaseSchema.index({ shopId: 1, supplierId: 1 });
 purchaseSchema.index({ shopId: 1, createdAt: -1 });
 purchaseSchema.index({ shopId: 1, invoiceNumber: 1 }, { sparse: true });
+purchaseSchema.index({ shopId: 1, 'attachments._id': 1 }, { sparse: true });
 
 export const Purchase = mongoose.model<IPurchase>('Purchase', purchaseSchema);

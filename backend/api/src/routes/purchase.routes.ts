@@ -8,7 +8,11 @@ import {
   purchaseIdParamSchema,
   listPurchasesQuerySchema,
   payPurchaseSchema,
+  receivePurchaseSchema,
+  purchaseAttachmentParamSchema,
+  uploadAttachmentSchema,
 } from '../validators/purchase.validator.js';
+import { parseSingleAttachment } from '../validators/attachment.validator.js';
 import {
   createPurchase,
   listPurchases,
@@ -17,6 +21,12 @@ import {
   confirmPurchase,
   cancelPurchase,
   recordPayment,
+  receivePurchase,
+  listPurchaseReceipts,
+  uploadAttachment,
+  listAttachments,
+  getAttachmentDownloadUrl,
+  deleteAttachment,
 } from '../controllers/purchase.controller.js';
 
 const router = Router({ mergeParams: true });
@@ -82,6 +92,61 @@ router.post(
   requireShopAccess,
   authorize('purchases:pay'),
   recordPayment
+);
+
+// 8. Receive stock for purchase
+router.post(
+  '/:purchaseId/receive',
+  validate(receivePurchaseSchema),
+  requireShopAccess,
+  authorize('purchases:receive'),
+  receivePurchase
+);
+
+// 9. List receipts for purchase
+router.get(
+  '/:purchaseId/receipts',
+  validate(purchaseIdParamSchema),
+  requireShopAccess,
+  authorize('purchases:view'),
+  listPurchaseReceipts
+);
+
+// 10. Upload purchase attachment
+router.post(
+  '/:purchaseId/attachments',
+  requireShopAccess,
+  authorize('purchases:edit'),
+  parseSingleAttachment,
+  validate(uploadAttachmentSchema),
+  uploadAttachment
+);
+
+// 11. List purchase attachments
+router.get(
+  '/:purchaseId/attachments',
+  validate(purchaseIdParamSchema),
+  requireShopAccess,
+  authorize('purchases:view'),
+  listAttachments
+);
+
+// 12. Get attachment presigned download URL
+router.get(
+  '/:purchaseId/attachments/:attachmentId/download',
+  validate(purchaseAttachmentParamSchema),
+  requireShopAccess,
+  authorize('purchases:view'),
+  getAttachmentDownloadUrl
+);
+
+// 13. Delete purchase attachment
+router.delete(
+  '/:purchaseId/attachments/:attachmentId',
+  validate(purchaseAttachmentParamSchema),
+  requireShopAccess,
+  authorize('purchases:edit'),
+  deleteAttachment
 );
 
 export default router;
