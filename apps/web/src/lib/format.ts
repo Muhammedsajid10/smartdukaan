@@ -4,6 +4,12 @@ export function roundMoney(value: number) {
   return Math.round(value * 100) / 100
 }
 
+export function rupeesToPaise(value: number) {
+  if (!Number.isFinite(value) || value < 0) return null
+  const paise = Math.round((value + Number.EPSILON) * 100)
+  return Number.isSafeInteger(paise) ? paise : null
+}
+
 export function formatINR(value: number) {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',

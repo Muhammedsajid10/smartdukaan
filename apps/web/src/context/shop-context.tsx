@@ -51,6 +51,10 @@ export function ShopProvider({ children }: { children?: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [membersError, setMembersError] = useState<string | null>(null)
   const membersRequestId = useRef(0)
+  const activeRole = shops.find(({ shop }) => shop._id === activeShopId)?.role
+  const canViewMembers = activeRole === 'owner' || activeRole === 'admin' || activeRole === 'manager'
+  const membersScope = useRef({ shopId: activeShopId, canView: canViewMembers })
+  membersScope.current = { shopId: activeShopId, canView: canViewMembers }
 
   async function refresh() {
     setLoading(true)
@@ -79,17 +83,17 @@ export function ShopProvider({ children }: { children?: ReactNode }) {
     const requestId = ++membersRequestId.current
     setMembers([])
     setMembersError(null)
-    if (!requestedShopId) {
-      setMembers([])
+    if (!requestedShopId || !canViewMembers) {
+      setMembersLoading(false)
       return
     }
     setMembersLoading(true)
     setMembersError(null)
     try {
       const nextMembers = await listMembers(requestedShopId)
-      if (requestId === membersRequestId.current && requestedShopId === activeShopId) setMembers(nextMembers)
+      if (requestId === membersRequestId.current && membersScope.current.shopId === requestedShopId && membersScope.current.canView) setMembers(nextMembers)
     } catch (reason: unknown) {
-      if (requestId === membersRequestId.current && requestedShopId === activeShopId) setMembersError(shopErrorMessage(reason))
+      if (requestId === membersRequestId.current && membersScope.current.shopId === requestedShopId && membersScope.current.canView) setMembersError(shopErrorMessage(reason))
     } finally {
       if (requestId === membersRequestId.current) setMembersLoading(false)
     }
@@ -100,7 +104,10 @@ export function ShopProvider({ children }: { children?: ReactNode }) {
       setShops([])
       setActiveShop(null)
       setActiveShopIdState(null)
+      membersRequestId.current += 1
       setMembers([])
+      setMembersLoading(false)
+      setMembersError(null)
       setLoading(false)
       return
     }
@@ -109,7 +116,7 @@ export function ShopProvider({ children }: { children?: ReactNode }) {
 
   useEffect(() => {
     void refreshMembers()
-  }, [activeShopId])
+  }, [activeShopId, activeRole])
 
   const value = useMemo<ShopContextValue>(() => ({
     shops,
