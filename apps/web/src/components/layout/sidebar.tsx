@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 const sections: { label: string; routes: string[] }[] = [
   { label: 'Overview', routes: ['/'] },
   { label: 'Sales', routes: ['/pos', '/ai-inventory'] },
-  { label: 'Inventory', routes: ['/products', '/purchases', '/stock-count'] },
+  { label: 'Inventory', routes: ['/products', '/purchases', '/suppliers', '/stock-count'] },
   { label: 'Counter', routes: ['/recharge', '/online-transfer', '/customers', '/services', '/members'] },
   { label: 'Books', routes: ['/expenses', '/daily-closing', '/reports', '/settings'] },
 ]

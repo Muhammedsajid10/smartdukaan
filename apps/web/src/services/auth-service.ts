@@ -77,7 +77,8 @@ function validationErrors(message: string | undefined) {
 
 async function request<T>(path: string, init: RequestInit = {}, token?: string | null, retry = true): Promise<T> {
   const headers = new Headers(init.headers)
-  headers.set('Content-Type', 'application/json')
+  if (init.body instanceof FormData) headers.delete('Content-Type')
+  else if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   let response: Response
