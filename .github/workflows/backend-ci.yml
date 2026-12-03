@@ -25,8 +25,8 @@ jobs:
 
     env:
       NODE_ENV: test
-      MONGODB_TEST_URI: mongodb://127.0.0.1:27017/smartdukaan_ci_test?replicaSet=rs0
-      MONGODB_URI: mongodb://127.0.0.1:27017/smartdukaan_ci_test?replicaSet=rs0
+      MONGODB_TEST_URI: mongodb://127.0.0.1:27017/smartdukaan_ci_test?replicaSet=rs0&directConnection=true
+      MONGODB_URI: mongodb://127.0.0.1:27017/smartdukaan_ci_test?replicaSet=rs0&directConnection=true
       JWT_ACCESS_SECRET: ci-test-access-secret-not-for-production
       JWT_REFRESH_SECRET: ci-test-refresh-secret-not-for-production
       JWT_ACCESS_EXPIRES_IN: 15m
@@ -59,7 +59,6 @@ jobs:
             mongo:8.0 \
             --replSet rs0 --bind_ip_all
 
-
       - name: Initialize MongoDB replica set
         run: |
           ready=false
@@ -87,16 +86,6 @@ jobs:
             })
           '
 
-
-          docker exec smartdukaan-ci-mongo mongosh --quiet --eval '
-            rs.initiate({
-              _id: "rs0",
-              members: [
-                { _id: 0, host: "127.0.0.1:27017" }
-              ]
-            })
-          '
-
       - name: Wait for MongoDB primary
         run: |
           for i in {1..30}; do
@@ -108,6 +97,7 @@ jobs:
           done
 
           echo "MongoDB replica set failed to become ready"
+          docker logs smartdukaan-ci-mongo
           exit 1
 
       - name: Run backend tests
