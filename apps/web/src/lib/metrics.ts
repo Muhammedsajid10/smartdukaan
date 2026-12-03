@@ -1,6 +1,6 @@
 import { DEMO_TODAY } from '@/lib/constants'
 import { isDemoToday, roundMoney } from '@/lib/format'
-import type { Customer, LedgerEntry, Product, Purchase, Sale, ShopBooks } from '@/types/domain'
+import type { Customer, LedgerEntry, Product, Sale, ShopBooks } from '@/types/domain'
 
 export function saleTotal(sale: Sale) {
   return roundMoney(sale.items.reduce((sum, item) => sum + item.chargedPrice * item.qty, 0))
@@ -8,10 +8,6 @@ export function saleTotal(sale: Sale) {
 
 export function salePaid(sale: Sale) {
   return roundMoney(sale.payments.cash + sale.payments.upi + sale.payments.credit)
-}
-
-export function purchaseTotal(purchase: Purchase) {
-  return roundMoney(purchase.lines.reduce((sum, line) => sum + line.qty * line.cost, 0))
 }
 
 export function customerBalance(ledger: LedgerEntry[], customerId: string) {
@@ -86,12 +82,6 @@ export function cashSummary(shop: ShopBooks) {
       .filter((row) => isDemoToday(row.at) && row.source === 'cash')
       .reduce((sum, row) => sum + row.amount, 0),
   )
-  const purchaseCash = roundMoney(
-    shop.purchases
-      .filter((row) => isDemoToday(row.at) && row.source === 'cash')
-      .reduce((sum, row) => sum + purchaseTotal(row), 0),
-  )
-
   if (salesCash) received.push({ label: 'Cash sales', amount: salesCash })
   if (rechargeCash) received.push({ label: 'Cash recharges', amount: rechargeCash })
   if (transferCash) received.push({ label: 'Transfer cash received', amount: transferCash })
@@ -100,8 +90,6 @@ export function cashSummary(shop: ShopBooks) {
     received.push({ label: 'Service and print cash', amount: roundMoney(serviceCash + printCash) })
   }
   if (expenseCash) paid.push({ label: 'Cash expenses', amount: expenseCash })
-  if (purchaseCash) paid.push({ label: 'Cash purchases', amount: purchaseCash })
-
   const receivedTotal = roundMoney(received.reduce((sum, line) => sum + line.amount, 0))
   const paidTotal = roundMoney(paid.reduce((sum, line) => sum + line.amount, 0))
   const expected = roundMoney(shop.cash.opening + receivedTotal - paidTotal)

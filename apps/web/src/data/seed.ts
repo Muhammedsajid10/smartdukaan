@@ -1,5 +1,5 @@
 import { DEMO_TODAY, LOW_STOCK_DEFAULT, addIsoDays } from '@/lib/constants'
-import { cashSummary, customerBalance, isLowStock, needsCount, purchaseTotal, salePaid, saleTotal, totalDues, todaySalesTotal } from '@/lib/metrics'
+import { cashSummary, customerBalance, isLowStock, needsCount, salePaid, saleTotal, totalDues, todaySalesTotal } from '@/lib/metrics'
 import { profileFor } from '@/data/shops'
 import type { DemoData, Product, Sale, SaleItem, ShopBooks, ShopId } from '@/types/domain'
 
@@ -116,23 +116,6 @@ function mainBooks(): ShopBooks {
       { id: 'ex-net', at: DEMO_TODAY, category: 'Internet', description: 'Shop broadband', amount: 699, source: 'bank' },
       { id: 'ex-rent', at: '2026-10-01', category: 'Rent', description: 'October shop rent', amount: 15000, source: 'bank' },
     ],
-    purchases: [
-      {
-        id: 'pur-2041',
-        at: shopStamp('08:40:00'),
-        supplier: 'Calicut Mobile Traders',
-        supplierPhone: '9847001122',
-        billNo: 'CMT-2041',
-        source: 'cash',
-        lines: [
-          { productId: 'p-eldino', qty: 2, cost: 320 },
-          { productId: 'p-v8', qty: 3, cost: 180 },
-          { productId: 'p-pouch', qty: 5, cost: 70 },
-          { productId: 'p-glass-a15', qty: 7, cost: 35 },
-          { productId: 'p-sim', qty: 2, cost: 12 },
-        ],
-      },
-    ],
     counts: [],
     jobs: [
       { id: 'job-1', at: '2026-10-18T12:00:00', customerName: 'Rahim', phone: '9895111222', device: 'Redmi Note 12', problem: 'Display not responding after a fall', status: 'in_progress', estimate: 1500, amountPaid: 0, paymentMode: null, paidAt: null },
@@ -177,7 +160,6 @@ function beachBooks(): ShopBooks {
     expenses: [
       { id: 'be-1', at: DEMO_TODAY, category: 'Staff refreshments', description: 'Tea', amount: 100, source: 'cash' },
     ],
-    purchases: [],
     counts: [],
     jobs: [],
     prints: [],
@@ -193,9 +175,6 @@ function assertBooks(shop: ShopBooks, shopId: ShopId) {
       throw new Error(`${shopId} sale ${entry.number} payments do not match the total`)
     }
   }
-  for (const purchase of shop.purchases) {
-    if (purchaseTotal(purchase) <= 0) throw new Error(`${shopId} purchase ${purchase.billNo} has no total`)
-  }
   for (const print of shop.prints) {
     const amount = print.pages * print.copies * print.rate
     if (amount !== print.amount) throw new Error(`${shopId} print ${print.id} amount mismatch`)
@@ -208,7 +187,7 @@ function assertBooks(shop: ShopBooks, shopId: ShopId) {
       throw new Error('Low stock count drifted')
     }
     if (shop.products.filter(needsCount).length !== 2) throw new Error('Count-needed products drifted')
-    if (cashSummary(shop).expected !== 6300) throw new Error(`Expected cash is ${cashSummary(shop).expected}`)
+    if (cashSummary(shop).expected !== 8099) throw new Error(`Expected cash is ${cashSummary(shop).expected}`)
   }
 }
 

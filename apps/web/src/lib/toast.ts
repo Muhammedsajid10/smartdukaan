@@ -13,3 +13,7 @@ export function demoSuccess(title: string) {
 export function demoError(message: string) {
   toast.error(message)
 }
+
+export function failure(message: string) {
+  toast.error(message)
+}
