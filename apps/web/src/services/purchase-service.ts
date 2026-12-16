@@ -72,7 +72,7 @@ export type PurchaseInput = {
 }
 export type PurchaseReceipt = {
   _id: string
-  purchaseId: string
+  purchaseId: string; idempotencyKey?: string;
   items: Array<{ purchaseItemId: string; productName: string; variantName?: string; sku: string; quantity: number }>
   notes?: string
   receivedBy: string | { _id: string; fullName: string }
