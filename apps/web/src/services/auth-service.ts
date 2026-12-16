@@ -136,7 +136,7 @@ export async function register(input: RegisterRequest): Promise<AuthSession> {
 
 async function refreshAccessToken(): Promise<string> {
   if (refreshPromise) return refreshPromise
-  refreshPromise = request<ApiResponse<{ accessToken: string }>>('/auth/refresh', { method: 'POST' })
+  refreshPromise = request<ApiResponse<{ accessToken: string }>>('/auth/refresh', { method: 'POST', body: JSON.stringify({}) })
     .then((response) => {
       accessToken = response.data.accessToken
       return response.data.accessToken
