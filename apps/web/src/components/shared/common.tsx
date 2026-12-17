@@ -161,6 +161,8 @@ const statusMap = {
   ready: ['warning', 'Ready'],
   delivered: ['success', 'Delivered'],
   demo: ['neutral', 'Demo'],
+  active: ['success', 'Active'],
+  inactive: ['neutral', 'Inactive'],
 } as const
 
 export function StatusBadge({ status }: { status: keyof typeof statusMap }) {

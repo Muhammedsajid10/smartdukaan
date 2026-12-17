@@ -256,7 +256,7 @@ export function AiInventoryPage() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Apply this review?"
-        description="Opening counts and purchases change the sample stock differently. Nothing leaves this browser."
+        description="Opening counts update this sample inventory. Record supplier stock receipts from Purchases."
         confirmLabel="Apply demo review"
         pending={pending}
         onConfirm={() => void confirm()}

@@ -24,6 +24,7 @@ const PosPage = lazy(() => import('@/pages/pos-page').then((module) => ({ defaul
 const ProductDetailPage = lazy(() => import('@/pages/product-detail-page').then((module) => ({ default: module.ProductDetailPage })))
 const ProductsPage = lazy(() => import('@/pages/products-page').then((module) => ({ default: module.ProductsPage })))
 const PurchasesPage = lazy(() => import('@/pages/purchases-page').then((module) => ({ default: module.PurchasesPage })))
+const SuppliersPage = lazy(() => import('@/pages/suppliers-page').then((module) => ({ default: module.SuppliersPage })))
 const RechargePage = lazy(() => import('@/pages/recharge-page').then((module) => ({ default: module.RechargePage })))
 const ReportsPage = lazy(() => import('@/pages/reports-page').then((module) => ({ default: module.ReportsPage })))
 const ServicesPage = lazy(() => import('@/pages/services-page').then((module) => ({ default: module.ServicesPage })))
@@ -88,6 +89,8 @@ export function AppRoutes() {
               <Route path="products" element={<ProductsPage />} />
               <Route path="products/:productId" element={<ProductDetailPage />} />
               <Route path="purchases" element={<PurchasesPage />} />
+              <Route path="purchases/:purchaseId" element={<PurchasesPage />} />
+              <Route path="suppliers" element={<SuppliersPage />} />
               <Route path="stock-count" element={<StockCountPage />} />
               <Route path="recharge" element={<RechargePage />} />
               <Route path="online-transfer" element={<OnlineTransferPage />} />

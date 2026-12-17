@@ -77,7 +77,8 @@ function validationErrors(message: string | undefined) {
 
 async function request<T>(path: string, init: RequestInit = {}, token?: string | null, retry = true): Promise<T> {
   const headers = new Headers(init.headers)
-  headers.set('Content-Type', 'application/json')
+  if (init.body instanceof FormData) headers.delete('Content-Type')
+  else if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   let response: Response
@@ -135,7 +136,7 @@ export async function register(input: RegisterRequest): Promise<AuthSession> {
 
 async function refreshAccessToken(): Promise<string> {
   if (refreshPromise) return refreshPromise
-  refreshPromise = request<ApiResponse<{ accessToken: string }>>('/auth/refresh', { method: 'POST' })
+  refreshPromise = request<ApiResponse<{ accessToken: string }>>('/auth/refresh', { method: 'POST', body: JSON.stringify({}) })
     .then((response) => {
       accessToken = response.data.accessToken
       return response.data.accessToken
