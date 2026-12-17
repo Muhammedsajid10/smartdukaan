@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { sendSuccess, sendError } from '../types/api.js';
+import { serializePurchaseResponse } from '../utils/purchase-response.js';
 import * as PurchaseService from '../services/purchase.service.js';
 import * as PurchaseAttachmentService from '../services/purchase-attachment.service.js';
 
@@ -105,7 +106,7 @@ export const createPurchase = async (
     const shopId = String(req.params.shopId);
     const userId = String(req.user!._id);
     const result = await PurchaseService.createPurchase(shopId, userId, req.body);
-    sendSuccess(res, result, 'Purchase draft created successfully', 201);
+    sendSuccess(res, serializePurchaseResponse(result), 'Purchase draft created successfully', 201);
   } catch (error: unknown) {
     handlePurchaseError(error, res, next);
   }
@@ -123,7 +124,7 @@ export const listPurchases = async (
   try {
     const shopId = String(req.params.shopId);
     const result = await PurchaseService.listPurchases(shopId, req.query as any);
-    sendSuccess(res, result);
+    sendSuccess(res, serializePurchaseResponse(result));
   } catch (error: unknown) {
     next(error);
   }
@@ -142,7 +143,7 @@ export const getPurchase = async (
     const shopId = String(req.params.shopId);
     const purchaseId = String(req.params.purchaseId);
     const result = await PurchaseService.getPurchase(shopId, purchaseId);
-    sendSuccess(res, result);
+    sendSuccess(res, serializePurchaseResponse(result));
   } catch (error: unknown) {
     handlePurchaseError(error, res, next);
   }
@@ -167,7 +168,7 @@ export const updatePurchase = async (
       userId,
       req.body
     );
-    sendSuccess(res, result, 'Purchase updated successfully');
+    sendSuccess(res, serializePurchaseResponse(result), 'Purchase updated successfully');
   } catch (error: unknown) {
     handlePurchaseError(error, res, next);
   }
@@ -187,7 +188,7 @@ export const confirmPurchase = async (
     const purchaseId = String(req.params.purchaseId);
     const userId = String(req.user!._id);
     const result = await PurchaseService.confirmPurchase(shopId, purchaseId, userId);
-    sendSuccess(res, result, 'Purchase confirmed successfully');
+    sendSuccess(res, serializePurchaseResponse(result), 'Purchase confirmed successfully');
   } catch (error: unknown) {
     handlePurchaseError(error, res, next);
   }
@@ -213,7 +214,7 @@ export const cancelPurchase = async (
       userId,
       userRole
     );
-    sendSuccess(res, result, 'Purchase cancelled successfully');
+    sendSuccess(res, serializePurchaseResponse(result), 'Purchase cancelled successfully');
   } catch (error: unknown) {
     handlePurchaseError(error, res, next);
   }
@@ -238,7 +239,7 @@ export const recordPayment = async (
       userId,
       req.body
     );
-    sendSuccess(res, result, 'Payment recorded successfully');
+    sendSuccess(res, serializePurchaseResponse(result), 'Payment recorded successfully');
   } catch (error: unknown) {
     handlePurchaseError(error, res, next);
   }
@@ -270,7 +271,7 @@ export const receivePurchase = async (
     );
     sendSuccess(
       res,
-      result,
+      serializePurchaseResponse(result),
       result.isIdempotentReplay
         ? 'Stock receiving replayed successfully (idempotent)'
         : 'Stock received and inventory updated successfully',
