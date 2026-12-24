@@ -17,6 +17,7 @@ import {
   reconcilePendingReceive, resolveReceiveAttempt, shouldRetainPendingAfterError, writePendingReceiveIfCurrent,
   type PendingReceiveOperation, type PendingReceivePreservationReason, type PendingReceiveRecord, type ReceiveLockHandle,
 } from '@/lib/receive-idempotency'
+import { resolveSupplierAccess, supplierScopeKey, type ShopSelectionToken } from '@/lib/supplier-safety'
 import {
   cancelPurchase, confirmPurchase, createPurchase, deleteAttachment, getAttachmentDownload, getPurchase,
   listAttachments, listPurchaseReceipts, listPurchases, purchaseErrorMessage, receivePurchase, recordPurchasePayment,
@@ -27,6 +28,7 @@ import {
 const pageSize = 20
 type DraftLine = { productId: string; variantId: string; quantity: string; unitCost: string; taxRate: string; discount: string }
 type ReceiveDialogBaseline = { operation: PendingReceiveOperation | null }
+type DraftOperationBaseline = { seq: number }
 const newLine = (productId = ''): DraftLine => ({ productId, variantId: '', quantity: '1', unitCost: '', taxRate: '0', discount: '0' })
 const statuses: { value: PurchaseStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All statuses' }, { value: 'draft', label: 'Draft' }, { value: 'confirmed', label: 'Confirmed' },
@@ -37,11 +39,37 @@ const statusText: Record<PurchaseStatus, string> = { draft: 'Draft', confirmed: 
 export function PurchasesPage() {
   const { purchaseId } = useParams()
   const navigate = useNavigate()
-  const { user } = useAuth()
-  const { activeShopId, shops } = useShopManagement()
-  const role = shops.find(({ shop }) => shop._id === activeShopId)?.role
-  const canView = role === 'owner' || role === 'admin' || role === 'manager'
-  const canManageSuppliers = canView
+  const { user, loading: authLoading, sessionKey: authSessionKey } = useAuth()
+  const {
+    accountId: membershipAccountId,
+    sessionKey: membershipSessionKey,
+    membershipValid,
+    activeShopId,
+    selectionVersion,
+    captureSelection,
+    isSelectionCurrent,
+    shops,
+    loading: shopLoading,
+    error: shopError,
+    refresh: refreshShops,
+  } = useShopManagement()
+  const access = resolveSupplierAccess({
+    authLoading,
+    shopLoading,
+    authUserId: user?.id,
+    authSessionKey,
+    membershipAccountId,
+    membershipSessionKey,
+    membershipValid,
+    contextShops: shops.map(({ shop, role }) => ({ shopId: shop._id, role })),
+    activeShopId,
+  })
+  const canView = access.status === 'allowed'
+  const accessKey = access.status === 'allowed' ? `${supplierScopeKey(access.scope)}:${authSessionKey}:${selectionVersion}` : ''
+  const authorizedShopId = access.status === 'allowed' ? access.scope.shopId : null
+  const authorizedUserId = access.status === 'allowed' ? access.scope.userId : null
+  const role = access.status === 'allowed' ? access.scope.role : undefined
+  const canManageSuppliers = access.status === 'allowed' && access.canManage
   const [rows, setRows] = useState<Purchase[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<ProductRecord[]>([])
@@ -77,23 +105,33 @@ export function PurchasesPage() {
   const [pendingReceive, setPendingReceive] = useState<PendingReceiveOperation | null>(null)
   const [pendingRecordIssue, setPendingRecordIssue] = useState<'recovered' | 'blocked' | 'inaccessible' | null>(null)
   const [verifyingPending, setVerifyingPending] = useState(false)
-  const submitLockRef = useRef(false)
+  const submitLockRef = useRef<symbol | null>(null)
+  const draftSubmitLockRef = useRef<symbol | null>(null)
+  const draftBaselineRef = useRef<DraftOperationBaseline | null>(null)
+  const draftOperationSeqRef = useRef(0)
   const receiveBaselineRef = useRef<ReceiveDialogBaseline | null>(null)
   const receiveLockRef = useRef<ReceiveLockHandle | null>(null)
-  const receiveLockRequestRef = useRef(false)
+  const receiveLockRequestRef = useRef<symbol | null>(null)
   const mountedRef = useRef(true)
   const listSeqRef = useRef(0)
   const refsSeqRef = useRef(0)
   const detailSeqRef = useRef(0)
-  const activeContextRef = useRef({ userId: user?.id ?? '', shopId: activeShopId ?? '', purchaseId: purchaseId ?? '' })
+  const activeContextRef = useRef({ userId: '', shopId: '', purchaseId: purchaseId ?? '', accessKey: '', selection: null as ShopSelectionToken | null })
   useLayoutEffect(() => {
-    activeContextRef.current = { userId: user?.id ?? '', shopId: activeShopId ?? '', purchaseId: purchaseId ?? '' }
+    activeContextRef.current = {
+      userId: authorizedUserId ?? '',
+      shopId: authorizedShopId ?? '',
+      purchaseId: purchaseId ?? '',
+      accessKey,
+      selection: captureSelection(),
+    }
   })
   const [failedDeleteId, setFailedDeleteId] = useState<string | null>(null)
   const [failedDeleteAttachment, setFailedDeleteAttachment] = useState<Attachment | null>(null)
 
-  function releaseReceiveLock() {
+  function releaseReceiveLock(expected?: ReceiveLockHandle | null) {
     const handle = receiveLockRef.current
+    if (expected !== undefined && handle !== expected) return
     receiveLockRef.current = null
     handle?.release()
   }
@@ -143,27 +181,38 @@ export function PurchasesPage() {
       : 'This receiving operation was already recorded, but its item quantities could not be verified from the receipt. Review the stock receipts below before recording another receipt.'
     return 'Previous receiving operation confirmed from server receipts.'
   }
+  function isCurrentWorkspace(userId: string, shopId: string) {
+    const current = activeContextRef.current
+    return Boolean(accessKey)
+      && current.accessKey === accessKey
+      && current.userId === userId
+      && current.shopId === shopId
+      && isSelectionCurrent(current.selection)
+  }
+  function isCurrentContext(userId: string, shopId: string, targetPurchaseId: string) {
+    return isCurrentWorkspace(userId, shopId) && activeContextRef.current.purchaseId === targetPurchaseId
+  }
   async function loadList() {
+    const targetUserId = authorizedUserId ?? ''
+    const targetShopId = authorizedShopId ?? ''
+    if (!canView || !targetUserId || !targetShopId || !isCurrentWorkspace(targetUserId, targetShopId)) return
     const seq = ++listSeqRef.current
     invalidateReceiveBaseline()
     releaseReceiveLock()
     setPendingReceive(null); setPendingRecordIssue(null); setReceiveLines({}); setReceiveNotes('')
     setDialog((current) => (current === 'receive' ? null : current))
-    if (!activeShopId) { setRows([]); setLoading(false); return }
     setRows([])
     setLoading(true); setError('')
+    const isCurrent = () => isCurrentWorkspace(targetUserId, targetShopId)
     try {
-      const result = await listPurchases(activeShopId, { status, supplierId: supplierFilter, from: from || undefined, to: to || undefined, page, limit: pageSize })
-      if (seq !== listSeqRef.current) return
+      const result = await listPurchases(targetShopId, { status, supplierId: supplierFilter, from: from || undefined, to: to || undefined, page, limit: pageSize })
+      if (seq !== listSeqRef.current || !isCurrent()) return
       setRows(result.purchases); setTotal(result.total); setPages(result.totalPages)
-    } catch (reason) { if (seq === listSeqRef.current) setError(purchaseErrorMessage(reason)) }
-    finally { if (seq === listSeqRef.current) setLoading(false) }
-  }
-  function isCurrentContext(userId: string, shopId: string, targetPurchaseId: string) {
-    const current = activeContextRef.current
-    return current.userId === userId && current.shopId === shopId && current.purchaseId === targetPurchaseId
+    } catch (reason) { if (seq === listSeqRef.current && isCurrent()) setError(purchaseErrorMessage(reason)) }
+    finally { if (seq === listSeqRef.current && isCurrent()) setLoading(false) }
   }
   async function syncPurchaseAndReceipts(shopId: string, targetPurchaseId: string, userId: string, pendingOp: PendingReceiveOperation | null, baseline: ReceiveDialogBaseline) {
+    if (!isCurrentContext(userId, shopId, targetPurchaseId)) return 'stale' as const
     const [purchase, history] = await Promise.all([getPurchase(shopId, targetPurchaseId), listPurchaseReceipts(shopId, targetPurchaseId)])
     if (!isCurrentContext(userId, shopId, targetPurchaseId) || receiveBaselineRef.current !== baseline) return 'stale' as const
     setDetail(purchase); setReceipts(history)
@@ -185,17 +234,20 @@ export function PurchasesPage() {
     return 'unresolved' as const
   }
   async function loadDetail() {
+    const targetUserId = authorizedUserId ?? ''
+    const targetShopId = authorizedShopId ?? ''
+    const targetPurchaseId = purchaseId ?? ''
+    if (!canView || !targetUserId || !targetShopId || !targetPurchaseId || !isCurrentContext(targetUserId, targetShopId, targetPurchaseId)) return
     const seq = ++detailSeqRef.current
-    const targetUserId = user?.id ?? ''; const targetShopId = activeShopId ?? ''; const targetPurchaseId = purchaseId ?? ''
-    if (!activeShopId || !purchaseId) return
     invalidateReceiveBaseline()
     releaseReceiveLock()
     setDialog((current) => (current === 'receive' ? null : current))
     setDetail(null); setReceipts([]); setAttachments([])
     setLoading(true); setError('')
+    const isCurrent = () => isCurrentContext(targetUserId, targetShopId, targetPurchaseId)
     try {
       const [purchase, history, files] = await Promise.all([getPurchase(targetShopId, targetPurchaseId), listPurchaseReceipts(targetShopId, targetPurchaseId), listAttachments(targetShopId, targetPurchaseId)])
-      if (seq !== detailSeqRef.current || !isCurrentContext(targetUserId, targetShopId, targetPurchaseId)) return
+      if (seq !== detailSeqRef.current || !isCurrent()) return
       setDetail(purchase); setReceipts(history); setAttachments(files)
       const record: PendingReceiveRecord = targetUserId ? readPendingReceiveState(targetUserId, targetShopId, targetPurchaseId) : { status: 'missing' }
       applyPendingRecord(record)
@@ -209,30 +261,69 @@ export function PurchasesPage() {
       if (result.status === 'preserved') { handlePreservedPendingRecord(result.reason, targetUserId, targetShopId, targetPurchaseId); return }
       setPendingReceive(null); setPendingRecordIssue(null)
       success(reconcileMessage(result.outcome, 'previous'))
-    } catch (reason) { if (seq === detailSeqRef.current && isCurrentContext(targetUserId, targetShopId, targetPurchaseId)) { setError(purchaseErrorMessage(reason)); setDetail(null) } }
-    finally { if (seq === detailSeqRef.current) setLoading(false) }
+    } catch (reason) { if (seq === detailSeqRef.current && isCurrent()) { setError(purchaseErrorMessage(reason)); setDetail(null) } }
+    finally { if (seq === detailSeqRef.current && isCurrent()) setLoading(false) }
   }
   async function loadReferences() {
+    const targetUserId = authorizedUserId ?? ''
+    const targetShopId = authorizedShopId ?? ''
+    if (!canView || !targetUserId || !targetShopId || !isCurrentWorkspace(targetUserId, targetShopId)) return
     const seq = ++refsSeqRef.current
-    if (!activeShopId) return
     setReferenceError(''); setSuppliers([]); setProducts([])
+    const isCurrent = () => isCurrentWorkspace(targetUserId, targetShopId)
     try {
-      const [supplierResult, productResult] = await Promise.all([listSuppliers(activeShopId, { status: 'active', limit: 100 }), listProducts(activeShopId, { status: 'active', limit: 100 })])
-      if (seq !== refsSeqRef.current) return
+      const [supplierResult, productResult] = await Promise.all([listSuppliers(targetShopId, { status: 'active', limit: 100 }), listProducts(targetShopId, { status: 'active', limit: 100 })])
+      if (seq !== refsSeqRef.current || !isCurrent()) return
       setSuppliers(supplierResult.suppliers); setProducts(productResult.products)
-    } catch (reason) { if (seq === refsSeqRef.current) setReferenceError(purchaseErrorMessage(reason)) }
+    } catch (reason) { if (seq === refsSeqRef.current && isCurrent()) setReferenceError(purchaseErrorMessage(reason)) }
   }
   useEffect(() => {
     mountedRef.current = true
-    return () => { mountedRef.current = false; releaseReceiveLock() }
+    return () => {
+      mountedRef.current = false
+      activeContextRef.current = { userId: '', shopId: '', purchaseId: '', accessKey: '', selection: null }
+      listSeqRef.current += 1
+      refsSeqRef.current += 1
+      detailSeqRef.current += 1
+      submitLockRef.current = null
+      draftSubmitLockRef.current = null
+      draftBaselineRef.current = null
+      receiveLockRequestRef.current = null
+      invalidateReceiveBaseline()
+      releaseReceiveLock()
+    }
   }, [])
-  useEffect(() => { void loadReferences() }, [activeShopId])
-  useEffect(() => { invalidateReceiveBaseline(); releaseReceiveLock() }, [user?.id, activeShopId, purchaseId])
-  useEffect(() => { if (purchaseId) void loadDetail(); else { setDetail(null); void loadList() } }, [activeShopId, purchaseId, status, supplierFilter, from, to, page])
   useEffect(() => {
-    const userId = user?.id ?? ''
-    const shopId = activeShopId ?? ''
-    if (!userId || !shopId || !purchaseId) return
+    listSeqRef.current += 1
+    refsSeqRef.current += 1
+    detailSeqRef.current += 1
+    submitLockRef.current = null
+    draftSubmitLockRef.current = null
+    draftBaselineRef.current = null
+    receiveLockRequestRef.current = null
+    invalidateReceiveBaseline()
+    releaseReceiveLock()
+    setPending(false)
+    setVerifyingPending(false)
+  }, [accessKey, purchaseId])
+  useEffect(() => {
+    if (accessKey) return
+    setRows([]); setSuppliers([]); setProducts([])
+    setTotal(0); setPages(1); setPage(1)
+    setStatus('all'); setSupplierFilter('all'); setFrom(''); setTo('')
+    setLoading(false); setError(''); setReferenceError('')
+    setDetail(null); setReceipts([]); setAttachments([])
+    setDialog(null); setEditing(null); setFormError('')
+    setPending(false); setPendingReceive(null); setPendingRecordIssue(null); setVerifyingPending(false)
+    setFailedDeleteId(null); setFailedDeleteAttachment(null)
+    setReceiveLines({}); setReceiveNotes(''); setLines([newLine()]); setSupplierId('none'); setInvoice(''); setNotes('')
+  }, [accessKey])
+  useEffect(() => { void loadReferences() }, [accessKey, authorizedShopId])
+  useEffect(() => { if (purchaseId) void loadDetail(); else { setDetail(null); void loadList() } }, [accessKey, authorizedShopId, purchaseId, status, supplierFilter, from, to, page])
+  useEffect(() => {
+    const userId = authorizedUserId ?? ''
+    const shopId = authorizedShopId ?? ''
+    if (!accessKey || !userId || !shopId || !purchaseId) return
     const key = pendingReceiveStorageKey(userId, shopId, purchaseId)
     if (!key) return
     const targetPurchaseId = purchaseId
@@ -242,7 +333,7 @@ export function PurchasesPage() {
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [user?.id, activeShopId, purchaseId])
+  }, [accessKey, authorizedUserId, authorizedShopId, purchaseId])
 
   const productById = useMemo(() => new Map(products.map((product) => [product._id, product])), [products])
   const draftTotal = useMemo(() => lines.reduce((sum, line) => {
@@ -283,37 +374,91 @@ export function PurchasesPage() {
     return out
   }
   async function saveDraft() {
-    if (!activeShopId || pending) return
+    const operationUserId = authorizedUserId
+    const operationShopId = authorizedShopId
+    const targetPurchaseId = purchaseId ?? ''
+    // Synchronous lock (G1): acquired before the first await, so rapid
+    // double-submits before React re-renders cannot both pass. The pending
+    // state check remains as the post-render guard.
+    if (!operationUserId || !operationShopId || pending || draftSubmitLockRef.current || !isCurrentContext(operationUserId, operationShopId, targetPurchaseId)) return
     setFormError(''); const items = parsedItems(); if (!items) return
     if (supplierId !== 'none' && !suppliers.some((supplier) => supplier._id === supplierId)) { setFormError('Choose an active supplier.'); return }
     if (invoice.length > 100 || notes.length > 1000) { setFormError('Invoice number must be at most 100 characters and notes at most 1000 characters.'); return }
     const body: PurchaseInput = { supplierId: supplierId === 'none' ? null : supplierId, invoiceNumber: invoice.trim() || undefined, purchaseDate: date ? new Date(`${date}T12:00:00`).toISOString() : undefined, taxMode, items, notes: notes.trim() || undefined }
+    // Monotonic operation baseline (G2): identity-bound to this submit and
+    // invalidated by workspace/route/membership changes and unmount, so an
+    // older operation cannot resurrect after returning to identical IDs.
+    // Client-side suppression only — an ignored response may still have
+    // committed server-side; it is never treated as rolled back.
+    const baseline: DraftOperationBaseline = { seq: ++draftOperationSeqRef.current }
+    const lock = Symbol('draft-submit')
+    draftSubmitLockRef.current = lock
+    draftBaselineRef.current = baseline
+    const isCurrent = () => draftBaselineRef.current === baseline && isCurrentContext(operationUserId, operationShopId, targetPurchaseId)
     setPending(true)
     try {
-      const saved = editing ? await updatePurchase(activeShopId, editing._id, body) : await createPurchase(activeShopId, body)
+      const saved = editing ? await updatePurchase(operationShopId, editing._id, body) : await createPurchase(operationShopId, body)
+      if (!isCurrent()) return
       success(editing ? 'Draft updated.' : 'Purchase draft created.')
       setDialog(null)
       if (!editing) navigate(`/purchases/${saved._id}`)
       else { await loadDetail() }
-    } catch (reason) { const message = reason instanceof AuthError && reason.validationMessages.length ? reason.validationMessages.join(' ') : purchaseErrorMessage(reason); setFormError(message); failure(message) }
-    finally { setPending(false) }
+    } catch (reason) {
+      if (!isCurrent()) return
+      const message = reason instanceof AuthError && reason.validationMessages.length ? reason.validationMessages.join(' ') : purchaseErrorMessage(reason)
+      setFormError(message); failure(message)
+    }
+    finally {
+      // Identity-guarded cleanup: only the owning operation may clear its
+      // baseline, lock and pending state; a stale completion must never
+      // disturb a newer operation.
+      if (draftBaselineRef.current === baseline) {
+        draftBaselineRef.current = null
+        if (draftSubmitLockRef.current === lock) draftSubmitLockRef.current = null
+        if (isCurrentContext(operationUserId, operationShopId, targetPurchaseId)) setPending(false)
+      }
+    }
   }
 
-  async function mutate(action: () => Promise<unknown>, message: string) {
-    if (pending) return
+  async function mutate(action: (shopId: string) => Promise<unknown>, message: string) {
+    const operationUserId = authorizedUserId
+    const operationShopId = authorizedShopId
+    const targetPurchaseId = purchaseId ?? ''
+    if (!operationUserId || !operationShopId || pending || !isCurrentContext(operationUserId, operationShopId, targetPurchaseId)) return
+    const isCurrent = () => isCurrentContext(operationUserId, operationShopId, targetPurchaseId)
     setPending(true)
-    try { await action(); success(message); await Promise.all([loadDetail(), loadList()]) }
-    catch (reason) { failure(purchaseErrorMessage(reason)); setError(purchaseErrorMessage(reason)); if (reason instanceof AuthError && reason.status === 409) await loadDetail() }
-    finally { setPending(false) }
+    try {
+      await action(operationShopId)
+      if (!isCurrent()) return
+      success(message)
+      await Promise.all([loadDetail(), loadList()])
+    } catch (reason) {
+      if (!isCurrent()) return
+      failure(purchaseErrorMessage(reason)); setError(purchaseErrorMessage(reason))
+      if (reason instanceof AuthError && reason.status === 409) await loadDetail()
+    }
+    finally { if (isCurrent()) setPending(false) }
   }
-  async function confirm() { if (!activeShopId || !detail) return; if (!window.confirm('Confirm this purchase draft? Stock changes only when receiving is recorded.')) return; await mutate(() => confirmPurchase(activeShopId, detail._id), 'Purchase confirmed.') }
-  async function cancel() { if (!activeShopId || !detail) return; if (!window.confirm('Cancel this purchase? This cannot be undone.')) return; await mutate(() => cancelPurchase(activeShopId, detail._id), 'Purchase cancelled.') }
+  async function confirm() { if (!authorizedShopId || !detail || !accessKey) return; if (!window.confirm('Confirm this purchase draft? Stock changes only when receiving is recorded.')) return; await mutate((shopId) => confirmPurchase(shopId, detail._id), 'Purchase confirmed.') }
+  async function cancel() { if (!authorizedShopId || !detail || !accessKey) return; if (!window.confirm('Cancel this purchase? This cannot be undone.')) return; await mutate((shopId) => cancelPurchase(shopId, detail._id), 'Purchase cancelled.') }
   async function pay() {
-    if (!activeShopId || !detail || pending) return
+    const operationUserId = authorizedUserId
+    const operationShopId = authorizedShopId
+    const targetPurchaseId = purchaseId ?? ''
+    if (!operationUserId || !operationShopId || !detail || pending || !isCurrentContext(operationUserId, operationShopId, targetPurchaseId)) return
+    const isCurrent = () => isCurrentContext(operationUserId, operationShopId, targetPurchaseId)
     setPending(true)
-    try { await recordPurchasePayment(activeShopId, detail._id, { method: paymentMethod, paymentDate: paymentDate ? new Date(`${paymentDate}T12:00:00`).toISOString() : undefined, paymentReference: paymentReference.trim() || undefined }); success('Purchase payment recorded.'); setDialog(null); await loadDetail() }
-    catch (reason) { const message = purchaseErrorMessage(reason); setFormError(message); failure(message); if (reason instanceof AuthError && reason.status === 409) await loadDetail() }
-    finally { setPending(false) }
+    try {
+      await recordPurchasePayment(operationShopId, detail._id, { method: paymentMethod, paymentDate: paymentDate ? new Date(`${paymentDate}T12:00:00`).toISOString() : undefined, paymentReference: paymentReference.trim() || undefined })
+      if (!isCurrent()) return
+      success('Purchase payment recorded.'); setDialog(null); await loadDetail()
+    }
+    catch (reason) {
+      if (!isCurrent()) return
+      const message = purchaseErrorMessage(reason); setFormError(message); failure(message)
+      if (reason instanceof AuthError && reason.status === 409) await loadDetail()
+    }
+    finally { if (isCurrent()) setPending(false) }
   }
   function buildReceiveLinesFromPending(purchase: Purchase, pendingOp: PendingReceiveOperation | null) {
     const pendingMap = new Map(pendingOp?.items.map((item) => [item.purchaseItemId, String(item.quantity)]) ?? [])
@@ -327,16 +472,17 @@ export function PurchasesPage() {
   }
   async function openReceiveDialog() {
     if (receiveLockRequestRef.current) return
-    const userId = user?.id ?? ''
-    const shopId = activeShopId ?? ''
+    const userId = authorizedUserId ?? ''
+    const shopId = authorizedShopId ?? ''
     const target = detail
-    if (!userId || !shopId || !target || pending) return
+    if (!userId || !shopId || !accessKey || !target || pending || !isCurrentContext(userId, shopId, target._id)) return
+    const lockRequest = Symbol('receive-lock-request')
     invalidateReceiveBaseline()
     if (!isReceiveLockSupported()) {
       failure('This browser cannot safely coordinate stock receiving across tabs. Use a current browser over HTTPS or localhost.')
       return
     }
-    receiveLockRequestRef.current = true
+    receiveLockRequestRef.current = lockRequest
     try {
       const result = await acquireReceiveLock({ shopId, purchaseId: target._id })
       if (!mountedRef.current || !isCurrentContext(userId, shopId, target._id)) {
@@ -347,17 +493,18 @@ export function PurchasesPage() {
       if (result.status === 'unsupported') { failure('This browser cannot safely coordinate stock receiving across tabs. Use a current browser over HTTPS or localhost.'); return }
       if (result.status === 'error') { failure('Could not lock receiving for this purchase. Close other SmartDukaan tabs and try again.'); return }
       receiveLockRef.current = result.handle
+      const acquiredHandle = result.handle
       let freshPurchase: Purchase
       let history: PurchaseReceipt[]
       try {
         ;[freshPurchase, history] = await Promise.all([getPurchase(shopId, target._id), listPurchaseReceipts(shopId, target._id)])
       } catch (reason) {
-        failure(purchaseErrorMessage(reason))
-        releaseReceiveLock()
+        if (isCurrentContext(userId, shopId, target._id)) failure(purchaseErrorMessage(reason))
+        releaseReceiveLock(acquiredHandle)
         return
       }
-      if (!mountedRef.current || !isCurrentContext(userId, shopId, target._id)) { releaseReceiveLock(); return }
-      if (freshPurchase.status !== 'confirmed' && freshPurchase.status !== 'partially_received') { failure('This purchase can no longer be received.'); releaseReceiveLock(); return }
+      if (!mountedRef.current || !isCurrentContext(userId, shopId, target._id)) { releaseReceiveLock(acquiredHandle); return }
+      if (freshPurchase.status !== 'confirmed' && freshPurchase.status !== 'partially_received') { failure('This purchase can no longer be received.'); releaseReceiveLock(acquiredHandle); return }
       setDetail(freshPurchase); setReceipts(history)
       const record = readPendingReceiveState(userId, shopId, target._id)
       applyPendingRecord(record)
@@ -365,7 +512,7 @@ export function PurchasesPage() {
         failure(record.status === 'inaccessible'
           ? 'Browser storage is not accessible, so receiving is blocked to avoid duplicate stock. Allow site storage and retry.'
           : 'A previous receiving operation on this device could not be safely read. Receiving is blocked for this purchase to avoid duplicate stock. Do not clear browser storage; contact support for reconciliation.')
-        releaseReceiveLock()
+        releaseReceiveLock(acquiredHandle)
         return
       }
       const currentPending = record.status === 'valid' ? record.operation : record.status === 'corrupted' ? record.recovered : null
@@ -376,14 +523,14 @@ export function PurchasesPage() {
         if (cleanup.status === 'preserved') {
           handlePreservedPendingRecord(cleanup.reason, userId, shopId, target._id)
           setReceiveLines(buildReceiveLinesFromPending(freshPurchase, null))
-          releaseReceiveLock()
+          releaseReceiveLock(acquiredHandle)
           return
         }
         if (cleanup.status === 'finalized') {
           setPendingReceive(null); setPendingRecordIssue(null); setFormError('')
           success(reconcileMessage(cleanup.outcome, 'previous'))
           setReceiveLines(buildReceiveLinesFromPending(freshPurchase, null))
-          releaseReceiveLock()
+          releaseReceiveLock(acquiredHandle)
           return
         }
       }
@@ -391,13 +538,13 @@ export function PurchasesPage() {
       setReceiveLines(buildReceiveLinesFromPending(freshPurchase, currentPending))
       setReceiveNotes(''); setFormError(''); setDialog('receive')
     } finally {
-      receiveLockRequestRef.current = false
+      if (receiveLockRequestRef.current === lockRequest) receiveLockRequestRef.current = null
     }
   }
   function restorePendingQuantities() {
-    const userId = user?.id ?? ''
-    const shopId = activeShopId ?? ''
-    if (!userId || !shopId || !detail || !pendingReceive) return
+    const userId = authorizedUserId ?? ''
+    const shopId = authorizedShopId ?? ''
+    if (!userId || !shopId || !accessKey || !detail || !pendingReceive || !isCurrentContext(userId, shopId, detail._id)) return
     const record = readPendingReceiveState(userId, shopId, detail._id)
     applyPendingRecord(record)
     if (!isPendingReceiveRecordSubmittable(record)) {
@@ -418,11 +565,11 @@ export function PurchasesPage() {
     setFormError('')
   }
   async function verifyPendingWithServer() {
-    const userId = user?.id ?? ''
-    const shopId = activeShopId ?? ''
+    const userId = authorizedUserId ?? ''
+    const shopId = authorizedShopId ?? ''
     const target = detail
     const baseline = receiveBaselineRef.current
-    if (!userId || !shopId || !target || !pendingReceive || verifyingPending) return
+    if (!userId || !shopId || !accessKey || !target || !pendingReceive || verifyingPending || !isCurrentContext(userId, shopId, target._id)) return
     if (!baseline) {
       const message = 'This receiving session is no longer valid. Close and reopen the receive dialog to verify the pending operation.'
       setFormError(message); failure(message); return
@@ -438,17 +585,20 @@ export function PurchasesPage() {
       if (mountedRef.current && isCurrentContext(userId, shopId, target._id) && receiveBaselineRef.current === baseline) {
         setFormError('Could not reach the server to verify receipts. The pending idempotency key is kept to prevent duplicate stock.')
       }
-    } finally { setVerifyingPending(false) }
+    } finally {
+      if (isCurrentContext(userId, shopId, target._id)) setVerifyingPending(false)
+    }
   }
   async function receive() {
     if (submitLockRef.current) return
-    submitLockRef.current = true
-    const lockHandle = receiveLockRef.current
-    const userId = user?.id ?? ''
-    const shopId = activeShopId ?? ''
+    const userId = authorizedUserId ?? ''
+    const shopId = authorizedShopId ?? ''
     const target = detail
+    if (!userId || !shopId || !accessKey || !target || pending || !isCurrentContext(userId, shopId, target._id)) return
+    const submitLock = Symbol('receive-submit')
+    submitLockRef.current = submitLock
+    const lockHandle = receiveLockRef.current
     try {
-      if (!userId || !shopId || !target || pending) return
       if (!lockHandle || lockHandle.isReleased()) {
         const message = 'Receiving is locked for safety. Close and reopen the receive dialog to retry.'
         setFormError(message); failure(message); return
@@ -500,7 +650,7 @@ export function PurchasesPage() {
           invalidateReceiveBaseline(baseline)
           setPendingReceive(null); setPendingRecordIssue(null); setDialog(null); setReceiveLines({}); setReceiveNotes(''); setFormError('')
           success(reconcileMessage(cleanup.outcome, 'this'))
-          releaseReceiveLock()
+          releaseReceiveLock(lockHandle)
           await loadList()
           return
         }
@@ -529,71 +679,106 @@ export function PurchasesPage() {
       lockHandle.beginRequest()
       try {
         const result = await receivePurchase(submittedShopId, submittedPurchaseId, { items: resolution.operation.items, notes: receiveNotes.trim() || undefined, idempotencyKey: resolution.idempotencyKey })
-        const cleanup = clearPendingReceiveIfCurrent({
-          userId, shopId: submittedShopId, purchaseId: submittedPurchaseId, expected: resolution.operation,
-        })
         if (mountedRef.current && isCurrentContext(userId, submittedShopId, submittedPurchaseId) && receiveBaselineRef.current === baseline) {
+          const cleanup = clearPendingReceiveIfCurrent({
+            userId, shopId: submittedShopId, purchaseId: submittedPurchaseId, expected: resolution.operation,
+          })
           if (cleanup.status === 'preserved') applyPreservedPendingRecord(cleanup.reason, userId, submittedShopId, submittedPurchaseId)
           else { setPendingReceive(null); setPendingRecordIssue(null) }
           setDialog(null); setReceiveLines({}); setReceiveNotes('')
           invalidateReceiveBaseline(baseline)
           success(result.isIdempotentReplay ? 'Previous receiving operation confirmed.' : 'Stock received and inventory updated.')
-          releaseReceiveLock()
+          releaseReceiveLock(lockHandle)
           await Promise.all([loadDetail(), loadList()])
         } else {
           invalidateReceiveBaseline(baseline)
-          releaseReceiveLock()
+          releaseReceiveLock(lockHandle)
         }
       } catch (reason) {
         const status = reason instanceof AuthError ? reason.status : undefined; const message = purchaseErrorMessage(reason)
         if (!shouldRetainPendingAfterError(status, resolution.reused)) {
+          const stillCurrent = mountedRef.current && isCurrentContext(userId, submittedShopId, submittedPurchaseId) && receiveBaselineRef.current === baseline
+          if (!stillCurrent) {
+            invalidateReceiveBaseline(baseline)
+            return
+          }
           const cleanup = clearPendingReceiveIfCurrent({
             userId, shopId: submittedShopId, purchaseId: submittedPurchaseId, expected: resolution.operation,
           })
-          const stillCurrent = mountedRef.current && isCurrentContext(userId, submittedShopId, submittedPurchaseId) && receiveBaselineRef.current === baseline
-          if (cleanup.status === 'preserved' && stillCurrent) applyPreservedPendingRecord(cleanup.reason, userId, submittedShopId, submittedPurchaseId)
-          if (stillCurrent) {
-            if (cleanup.status !== 'preserved') {
-              setPendingReceive(null)
-              updateReceiveBaselineOperation(baseline, null)
-            }
-            setFormError(message); failure(message)
-          } else {
-            invalidateReceiveBaseline(baseline)
+          if (cleanup.status === 'preserved') applyPreservedPendingRecord(cleanup.reason, userId, submittedShopId, submittedPurchaseId)
+          if (cleanup.status !== 'preserved') {
+            setPendingReceive(null)
+            updateReceiveBaselineOperation(baseline, null)
           }
+          setFormError(message); failure(message)
           return
         }
         if (mountedRef.current && isCurrentContext(userId, submittedShopId, submittedPurchaseId)) { setFormError(`${message} The same idempotency key is kept; retrying is safe and will not create a second receipt.`); failure(message) }
         try { await syncPurchaseAndReceipts(submittedShopId, submittedPurchaseId, userId, resolution.operation, baseline) } catch { /* Keep the key until receipts prove what committed */ }
       } finally {
-        setPending(false)
+        if (mountedRef.current && isCurrentContext(userId, submittedShopId, submittedPurchaseId)) setPending(false)
         lockHandle.endRequest()
       }
-    } finally { submitLockRef.current = false }
+    } finally {
+      if (submitLockRef.current === submitLock) submitLockRef.current = null
+    }
   }
   async function upload(file?: File) {
-    if (!activeShopId || !detail || !file || pending) return
+    const operationUserId = authorizedUserId
+    const operationShopId = authorizedShopId
+    const targetPurchaseId = purchaseId ?? ''
+    if (!operationUserId || !operationShopId || !file || !detail || pending || !isCurrentContext(operationUserId, operationShopId, targetPurchaseId)) return
     if (file.size > 10 * 1024 * 1024) { setError('Files must be 10 MiB or smaller.'); return }
+    const isCurrent = () => isCurrentContext(operationUserId, operationShopId, targetPurchaseId)
     setPending(true)
-    try { await uploadAttachment(activeShopId, detail._id, file, fileCategory); success('Attachment uploaded.'); await Promise.all([loadDetail(), loadList()]) }
-    catch (reason) { const message = purchaseErrorMessage(reason); setError(message); failure(message) }
-    finally { setPending(false) }
+    try {
+      await uploadAttachment(operationShopId, detail._id, file, fileCategory)
+      if (!isCurrent()) return
+      success('Attachment uploaded.')
+      await Promise.all([loadDetail(), loadList()])
+    }
+    catch (reason) {
+      if (!isCurrent()) return
+      const message = purchaseErrorMessage(reason); setError(message); failure(message)
+    }
+    finally { if (isCurrent()) setPending(false) }
   }
   async function download(attachment: Attachment) {
-    if (!activeShopId || !detail) return
-    try { const result = await getAttachmentDownload(activeShopId, detail._id, attachment.id); window.open(result.downloadUrl, '_blank', 'noopener,noreferrer') }
-    catch (reason) { failure(purchaseErrorMessage(reason)) }
+    const operationUserId = authorizedUserId
+    const operationShopId = authorizedShopId
+    const targetPurchaseId = purchaseId ?? ''
+    if (!operationUserId || !operationShopId || !detail || !isCurrentContext(operationUserId, operationShopId, targetPurchaseId)) return
+    const isCurrent = () => isCurrentContext(operationUserId, operationShopId, targetPurchaseId)
+    try {
+      const result = await getAttachmentDownload(operationShopId, detail._id, attachment.id)
+      if (!isCurrent()) return
+      window.open(result.downloadUrl, '_blank', 'noopener,noreferrer')
+    }
+    catch (reason) { if (isCurrent()) failure(purchaseErrorMessage(reason)) }
   }
   async function removeAttachment(attachment: Attachment) {
-    if (!activeShopId || !detail || pending || !window.confirm(`Delete ${attachment.originalName}?`)) return
+    const operationUserId = authorizedUserId
+    const operationShopId = authorizedShopId
+    const targetPurchaseId = purchaseId ?? ''
+    if (!operationUserId || !operationShopId || !detail || pending || !isCurrentContext(operationUserId, operationShopId, targetPurchaseId) || !window.confirm(`Delete ${attachment.originalName}?`)) return
+    const isCurrent = () => isCurrentContext(operationUserId, operationShopId, targetPurchaseId)
     setFailedDeleteId(attachment.id); setFailedDeleteAttachment(attachment); setPending(true)
-    try { await deleteAttachment(activeShopId, detail._id, attachment.id); success('Attachment deleted.'); setFailedDeleteId(null); setFailedDeleteAttachment(null); await Promise.all([loadDetail(), loadList()]) }
-    catch (reason) { failure(`${purchaseErrorMessage(reason)} Use Retry deletion to resume cleanup.`); setError(purchaseErrorMessage(reason)) }
-    finally { setPending(false) }
+    try {
+      await deleteAttachment(operationShopId, detail._id, attachment.id)
+      if (!isCurrent()) return
+      success('Attachment deleted.'); setFailedDeleteId(null); setFailedDeleteAttachment(null); await Promise.all([loadDetail(), loadList()])
+    }
+    catch (reason) {
+      if (!isCurrent()) return
+      failure(`${purchaseErrorMessage(reason)} Use Retry deletion to resume cleanup.`); setError(purchaseErrorMessage(reason))
+    }
+    finally { if (isCurrent()) setPending(false) }
   }
 
-  if (!activeShopId) return <><PageHeader title={purchaseId ? 'Purchase details' : 'Purchases'} /><EmptyState title="No shop selected" body="Select an accessible shop to view purchases." /></>
-  if (!canView) return <><PageHeader title="Purchases" /><ErrorState title="Access denied" body="Your active shop role does not have purchase-management permissions." /></>
+  if (access.status === 'loading') return <><PageHeader title={purchaseId ? 'Purchase details' : 'Purchases'} /><LoadingBlock label="Loading purchases" /></>
+  if (access.status === 'unverified') return <><PageHeader title="Purchases" /><ErrorState title="Could not verify shop access" body={shopError ?? 'Shop membership could not be confirmed. Retry before viewing purchases.'} /><Button variant="outline" onClick={() => void refreshShops()}>Retry shop access</Button></>
+  if (access.status === 'no-shop') return <><PageHeader title={purchaseId ? 'Purchase details' : 'Purchases'} /><EmptyState title="No shop selected" body="Select an accessible shop to view purchases." /></>
+  if (access.status === 'denied') return <><PageHeader title="Purchases" /><ErrorState title="Access denied" body="Your active shop role does not have purchase-management permissions." /></>
   if (loading && (purchaseId ? !detail : rows.length === 0)) return <><PageHeader title={purchaseId ? 'Purchase details' : 'Purchases'} /><LoadingBlock label="Loading purchases" /></>
   if (purchaseId) {
     if (error && !detail) return <><PageHeader title="Purchase details" actions={<Button variant="outline" asChild><Link to="/purchases"><ArrowLeft /> Purchases</Link></Button>} /><ErrorState title="Could not load purchase" body={error} /><Button variant="outline" onClick={() => void loadDetail()}><RefreshCw /> Retry</Button></>

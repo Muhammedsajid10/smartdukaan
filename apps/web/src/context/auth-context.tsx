@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { AuthError, login as loginRequest, logout as logoutRequest, register as registerRequest, restoreSession, type RegisterRequest } from '@/services/auth-service'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AuthError, login as loginRequest, logout as logoutRequest, register as registerRequest, restoreSession, subscribeToSessionExpiry, type RegisterRequest } from '@/services/auth-service'
 import type { AuthUser, SessionUser, UserShop } from '@/types/domain'
 
 type AuthContextValue = {
@@ -7,6 +7,8 @@ type AuthContextValue = {
   loading: boolean
   error: string | null
   restoreError: string | null
+  sessionKey: number
+  isSessionKeyCurrent: (sessionKey: number) => boolean
   login: (email: string, password: string) => Promise<void>
   register: (input: RegisterRequest) => Promise<void>
   logout: () => Promise<void>
@@ -37,36 +39,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
+  const [sessionKey, setSessionKey] = useState(0)
+  const sessionKeyRef = useRef(0)
+  const userRef = useRef<SessionUser | null>(null)
+  const uiGeneration = useRef(0)
+  const isSessionKeyCurrent = useCallback((candidate: number) => sessionKeyRef.current === candidate, [])
+
+  function applyUser(next: SessionUser | null) {
+    userRef.current = next
+    setUser(next)
+    const nextSessionKey = sessionKeyRef.current + 1
+    sessionKeyRef.current = nextSessionKey
+    setSessionKey(nextSessionKey)
+  }
 
   async function loadSession() {
+    const generation = ++uiGeneration.current
     setLoading(true)
     setRestoreError(null)
     try {
       const session = await restoreSession()
-      setUser(session ? toSession(session.user, session.shops) : null)
+      if (generation === uiGeneration.current) {
+        applyUser(session ? toSession(session.user, session.shops) : null)
+      }
     } catch (reason: unknown) {
-      setRestoreError(messageFor(reason))
+      if (generation === uiGeneration.current) setRestoreError(messageFor(reason))
     } finally {
-      setLoading(false)
+      if (generation === uiGeneration.current) setLoading(false)
     }
   }
 
   useEffect(() => {
     let active = true
+    const generation = ++uiGeneration.current
     restoreSession()
       .then((session) => {
-        if (active && session) setUser(toSession(session.user, session.shops))
+        if (active && generation === uiGeneration.current) {
+          applyUser(session ? toSession(session.user, session.shops) : null)
+        }
       })
       .catch((reason: unknown) => {
-        if (active) setRestoreError(messageFor(reason))
+        if (active && generation === uiGeneration.current) setRestoreError(messageFor(reason))
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active && generation === uiGeneration.current) setLoading(false)
       })
     return () => {
       active = false
     }
   }, [])
+
+  useEffect(() => subscribeToSessionExpiry(() => {
+    if (!userRef.current) return
+    uiGeneration.current += 1
+    applyUser(null)
+    setLoading(false)
+    setRestoreError(null)
+  }), [])
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -74,39 +103,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       restoreError,
+      sessionKey,
+      isSessionKeyCurrent,
       async login(email, password) {
         setError(null)
+        const generation = ++uiGeneration.current
         try {
           const session = await loginRequest({ email, password })
-          setUser(toSession(session.user, session.shops))
+          if (generation !== uiGeneration.current) throw new Error('Sign-in was superseded. Please try again.')
+          applyUser(toSession(session.user, session.shops))
         } catch (reason: unknown) {
           const message = messageFor(reason)
-          setError(message)
+          if (generation === uiGeneration.current) setError(message)
           throw reason instanceof Error ? reason : new Error(message)
         }
       },
       async register(input) {
         setError(null)
+        const generation = ++uiGeneration.current
         try {
           const session = await registerRequest(input)
-          setUser(toSession(session.user, session.shops))
+          if (generation !== uiGeneration.current) throw new Error('Registration was superseded. Please try again.')
+          applyUser(toSession(session.user, session.shops))
         } catch (reason: unknown) {
           const message = messageFor(reason)
-          setError(message)
+          if (generation === uiGeneration.current) setError(message)
           throw reason instanceof Error ? reason : new Error(message)
         }
       },
       async logout() {
-        await logoutRequest()
-        setUser(null)
+        uiGeneration.current += 1
         setError(null)
+        applyUser(null)
+        setLoading(false)
+        try {
+          await logoutRequest()
+        } catch {
+          // Local sign-out has already cleared protected UI and credentials.
+        }
       },
       clearError() {
         setError(null)
       },
       retryRestore: loadSession,
     }),
-    [error, loading, restoreError, user],
+    [error, isSessionKeyCurrent, loading, restoreError, sessionKey, user],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
