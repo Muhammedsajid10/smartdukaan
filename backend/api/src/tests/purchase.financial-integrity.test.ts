@@ -13,8 +13,11 @@ import { notFoundHandler, errorHandler } from '../middleware/error.middleware.js
 import * as PurchaseService from '../services/purchase.service.js';
 import * as SupplierService from '../services/supplier.service.js';
 import { Purchase } from '../models/purchase.model.js';
+import { PurchaseReceipt } from '../models/purchase-receipt.model.js';
 import { Supplier } from '../models/supplier.model.js';
 import { Product } from '../models/product.model.js';
+import { Inventory } from '../models/inventory.model.js';
+import { StockMovement } from '../models/stock-movement.model.js';
 import { Shop } from '../models/shop.model.js';
 import { ShopMembership } from '../models/shop-membership.model.js';
 import { User } from '../models/user.model.js';
@@ -54,8 +57,11 @@ describeSuite('Purchase Financial Integrity & Concurrency Tests (Phase 4B Fixes)
     // Clean test records
     await Promise.all([
       Purchase.deleteMany({ shopId }),
+      PurchaseReceipt.deleteMany({ shopId }),
       Supplier.deleteMany({ shopId }),
       Product.deleteMany({ shopId }),
+      Inventory.deleteMany({ shopId }),
+      StockMovement.deleteMany({ shopId }),
       ShopMembership.deleteMany({ shopId }),
       Shop.deleteMany({ _id: shopId }),
       User.deleteMany({ _id: { $in: [ownerUserId, managerUserId] } }),
@@ -127,8 +133,11 @@ describeSuite('Purchase Financial Integrity & Concurrency Tests (Phase 4B Fixes)
     if (mongoose.connection.readyState === 1) {
       await Promise.all([
         Purchase.deleteMany({ shopId }),
+        PurchaseReceipt.deleteMany({ shopId }),
         Supplier.deleteMany({ shopId }),
         Product.deleteMany({ shopId }),
+        Inventory.deleteMany({ shopId }),
+        StockMovement.deleteMany({ shopId }),
         ShopMembership.deleteMany({ shopId }),
         Shop.deleteMany({ _id: shopId }),
         User.deleteMany({ _id: { $in: [ownerUserId, managerUserId] } }),
@@ -398,32 +407,207 @@ describeSuite('Purchase Financial Integrity & Concurrency Tests (Phase 4B Fixes)
       expect(isCancelledAndPaid).toBe(false);
     });
 
-    it('4.3 should handle concurrent confirm versus cancel: exactly one succeeds with no 500 error', async () => {
+    interface FinancialSideEffectSnapshot {
+      receiptCount: number;
+      stockMovementCount: number;
+      quantityOnHand: number;
+      reservedQuantity: number;
+      availableQuantity: number;
+    }
+
+    interface PurchaseLifecycleFixture {
+      productId: string;
+      draftId: string;
+      initialGrandTotalPaise: number;
+      initialReceivedQuantities: number[];
+      baselineSideEffects: FinancialSideEffectSnapshot;
+    }
+
+    async function captureFinancialSideEffects(
+      productId: string,
+      purchaseId: string
+    ): Promise<FinancialSideEffectSnapshot> {
+      const inventory = await Inventory.findOne({
+        shopId,
+        productId,
+        variantId: null,
+      }).select('+quantityOnHand +reservedQuantity');
+      expect(inventory).not.toBeNull();
+
+      const [receiptCount, stockMovementCount] = await Promise.all([
+        PurchaseReceipt.countDocuments({ shopId, purchaseId }),
+        StockMovement.countDocuments({ shopId, productId }),
+      ]);
+
+      return {
+        receiptCount,
+        stockMovementCount,
+        quantityOnHand: inventory!.quantityOnHand,
+        reservedQuantity: inventory!.reservedQuantity,
+        availableQuantity: inventory!.quantityOnHand - inventory!.reservedQuantity,
+      };
+    }
+
+    async function createPurchaseLifecycleFixture(
+      label: string
+    ): Promise<PurchaseLifecycleFixture> {
+      const product = await Product.create({
+        shopId,
+        name: `Tempered Screen Guard F-04 ${label}`,
+        sku: `ACC-SCR-F04-${label}`,
+        unit: 'pcs',
+        costPrice: 50,
+        sellingPrice: 150,
+        taxRate: 0,
+        hasVariants: false,
+        variants: [],
+        status: 'active',
+        lowStockThreshold: 5,
+        createdBy: ownerUserId,
+        updatedBy: ownerUserId,
+      });
+      const productId = product._id.toHexString();
+
+      await Inventory.create({
+        shopId,
+        productId,
+        variantId: null,
+        quantityOnHand: 17,
+        reservedQuantity: 4,
+        updatedBy: ownerUserId,
+      });
+
       const draft = await PurchaseService.createPurchase(shopId, ownerUserId, {
         supplierId: activeSupplierId,
+        taxMode: 'exclusive',
         items: [
           {
-            productId: testProductId,
+            productId,
             orderedQuantity: 5,
             unitCostPaise: 5000,
+            taxRatePct: 0,
+            discountPaise: 0,
           },
         ],
       });
-      const pId = draft._id.toHexString();
+      const draftId = draft._id.toHexString();
+      const baselineSideEffects = await captureFinancialSideEffects(productId, draftId);
+      expect(baselineSideEffects).toMatchObject({
+        receiptCount: 0,
+        stockMovementCount: 0,
+        quantityOnHand: 17,
+        reservedQuantity: 4,
+        availableQuantity: 13,
+      });
 
-      // Launch confirm and cancel simultaneously via HTTP
+      return {
+        productId,
+        draftId,
+        initialGrandTotalPaise: draft.grandTotalPaise,
+        initialReceivedQuantities: Array.from(draft.items, (item) => item.receivedQuantity),
+        baselineSideEffects,
+      };
+    }
+
+    async function expectCancelledWithoutFinancialOrStockSideEffects(
+      fixture: PurchaseLifecycleFixture
+    ): Promise<void> {
+      const fresh = await Purchase.findById(fixture.draftId);
+      expect(fresh).not.toBeNull();
+      expect(fresh!.status).toBe('cancelled');
+      expect(fresh!.payment.status).toBe('unpaid');
+      expect(fresh!.payment.paidAmountPaise).toBe(0);
+      expect(fresh!.payment.method).toBeUndefined();
+      expect(fresh!.payment.paymentDate).toBeUndefined();
+      expect(fresh!.payment.paymentReference).toBeUndefined();
+      expect(fresh!.payment.recordedBy).toBeUndefined();
+      expect(fresh!.payment.recordedAt).toBeUndefined();
+      expect(fresh!.grandTotalPaise).toBe(fixture.initialGrandTotalPaise);
+      expect(Array.from(fresh!.items, (item) => item.receivedQuantity)).toEqual(
+        fixture.initialReceivedQuantities
+      );
+
+      const afterSideEffects = await captureFinancialSideEffects(
+        fixture.productId,
+        fixture.draftId
+      );
+      expect(afterSideEffects).toEqual(fixture.baselineSideEffects);
+      expect(afterSideEffects.receiptCount).toBe(0);
+      expect(afterSideEffects.stockMovementCount).toBe(0);
+    }
+
+    it('4.3a should allow deterministic confirm-then-cancel and preserve financial and inventory invariants', async () => {
+      const fixture = await createPurchaseLifecycleFixture('A');
+
+      const confirmRes = await request(app)
+        .post(`/api/v1/shops/${shopId}/purchases/${fixture.draftId}/confirm`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(confirmRes.status).toBe(200);
+      expect(confirmRes.body.success).toBe(true);
+      expect(confirmRes.body.data.status).toBe('confirmed');
+
+      const cancelRes = await request(app)
+        .post(`/api/v1/shops/${shopId}/purchases/${fixture.draftId}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(cancelRes.status).toBe(200);
+      expect(cancelRes.body.success).toBe(true);
+      expect(cancelRes.body.data.status).toBe('cancelled');
+
+      await expectCancelledWithoutFinancialOrStockSideEffects(fixture);
+    });
+
+    it('4.3b should allow deterministic cancel-then-confirm with confirm rejected as an existing 409 conflict', async () => {
+      const fixture = await createPurchaseLifecycleFixture('B');
+
+      const cancelRes = await request(app)
+        .post(`/api/v1/shops/${shopId}/purchases/${fixture.draftId}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(cancelRes.status).toBe(200);
+      expect(cancelRes.body.success).toBe(true);
+      expect(cancelRes.body.data.status).toBe('cancelled');
+
+      const confirmRes = await request(app)
+        .post(`/api/v1/shops/${shopId}/purchases/${fixture.draftId}/confirm`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(confirmRes.status).toBe(409);
+      expect(confirmRes.body).toEqual({
+        success: false,
+        error: 'Only draft purchases can be confirmed',
+      });
+
+      await expectCancelledWithoutFinancialOrStockSideEffects(fixture);
+    });
+
+    it('4.3c should preserve confirm-versus-cancel invariants under Promise.all without assuming an overlapping critical section', async () => {
+      const fixture = await createPurchaseLifecycleFixture('C');
+
       const [confirmRes, cancelRes] = await Promise.all([
         request(app)
-          .post(`/api/v1/shops/${shopId}/purchases/${pId}/confirm`)
+          .post(`/api/v1/shops/${shopId}/purchases/${fixture.draftId}/confirm`)
           .set('Authorization', `Bearer ${ownerToken}`),
         request(app)
-          .post(`/api/v1/shops/${shopId}/purchases/${pId}/cancel`)
+          .post(`/api/v1/shops/${shopId}/purchases/${fixture.draftId}/cancel`)
           .set('Authorization', `Bearer ${ownerToken}`),
       ]);
 
-      // One should succeed (200), and the other should fail with 409 Conflict (NEVER 500)
-      const statuses = [confirmRes.status, cancelRes.status].sort();
-      expect(statuses).toEqual([200, 409]);
+      expect(cancelRes.status).toBe(200);
+      expect(cancelRes.body.success).toBe(true);
+      expect(cancelRes.body.data.status).toBe('cancelled');
+
+      if (confirmRes.status === 200) {
+        expect(confirmRes.body.success).toBe(true);
+        expect(confirmRes.body.data.status).toBe('confirmed');
+      } else {
+        expect(confirmRes.status).toBe(409);
+        expect(confirmRes.body.success).toBe(false);
+        expect([
+          'Only draft purchases can be confirmed',
+          'Cannot confirm a cancelled purchase',
+        ]).toContain(confirmRes.body.error);
+        expect(confirmRes.body.data).toBeUndefined();
+      }
+
+      await expectCancelledWithoutFinancialOrStockSideEffects(fixture);
     });
 
     it('4.4 should handle duplicate payment requests: exactly one succeeds, second returns 409', async () => {
