@@ -100,9 +100,22 @@ function SupplierWorkspace({ scope, canManage, sessionKey }: { scope: SupplierSc
     const token = gate.begin()
     if (!token) return
     void (async () => {
+      let clamped = false
       try {
         const result = await listSuppliers(scope.shopId, { search, status, page, limit: pageSize })
         if (!gate.isCurrent(token) || !isOwned()) return
+        if (page > result.totalPages) {
+          // NEW-01-D1: the list shrank below the requested page (e.g. the
+          // last row on this page was deactivated). Do not present the
+          // out-of-range page's empty rows as genuine zero data; move to
+          // the last valid page and let the effect issue one bounded
+          // corrective fetch. totalPages >= 1 always, so this terminates.
+          clamped = true
+          setTotal(result.total)
+          setTotalPages(result.totalPages)
+          setPage(Math.max(1, result.totalPages))
+          return
+        }
         setRows(result.suppliers)
         setTotal(result.total)
         setTotalPages(result.totalPages)
@@ -113,7 +126,7 @@ function SupplierWorkspace({ scope, canManage, sessionKey }: { scope: SupplierSc
         setTotalPages(1)
         setError(purchaseErrorMessage(reason))
       } finally {
-        if (gate.isCurrent(token) && isOwned()) setLoading(false)
+        if (!clamped && gate.isCurrent(token) && isOwned()) setLoading(false)
       }
     })()
     return () => { gate.invalidate() }

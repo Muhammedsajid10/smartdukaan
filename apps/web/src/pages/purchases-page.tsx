@@ -70,6 +70,7 @@ export function PurchasesPage() {
   const authorizedUserId = access.status === 'allowed' ? access.scope.userId : null
   const role = access.status === 'allowed' ? access.scope.role : undefined
   const canManageSuppliers = access.status === 'allowed' && access.canManage
+  const [prevAccessKey, setPrevAccessKey] = useState(accessKey)
   const [rows, setRows] = useState<Purchase[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<ProductRecord[]>([])
@@ -128,6 +129,22 @@ export function PurchasesPage() {
   })
   const [failedDeleteId, setFailedDeleteId] = useState<string | null>(null)
   const [failedDeleteAttachment, setFailedDeleteAttachment] = useState<Attachment | null>(null)
+
+  // NEW-01-D2: when the authorized workspace (accessKey covers user, shop,
+  // auth session and selection version) changes, reset list query state
+  // synchronously during render (React's adjust-state-during-render pattern).
+  // The first list request for the new shop therefore uses default
+  // filters/page instead of carrying the previous shop's query, and
+  // previous-shop rows are cleared before commit so they cannot render
+  // under the new workspace. Same-workspace navigation and filter edits
+  // never change accessKey, so they are untouched; membership gates and
+  // stale-response ownership below are unchanged.
+  if (prevAccessKey !== accessKey) {
+    setPrevAccessKey(accessKey)
+    setRows([]); setTotal(0); setPages(1); setPage(1)
+    setStatus('all'); setSupplierFilter('all'); setFrom(''); setTo('')
+    setLoading(true); setError('')
+  }
 
   function releaseReceiveLock(expected?: ReceiveLockHandle | null) {
     const handle = receiveLockRef.current
@@ -204,12 +221,22 @@ export function PurchasesPage() {
     setRows([])
     setLoading(true); setError('')
     const isCurrent = () => isCurrentWorkspace(targetUserId, targetShopId)
+    let clamped = false
     try {
       const result = await listPurchases(targetShopId, { status, supplierId: supplierFilter, from: from || undefined, to: to || undefined, page, limit: pageSize })
       if (seq !== listSeqRef.current || !isCurrent()) return
+      if (page > result.totalPages) {
+        // NEW-01-D1: out-of-range page after the list shrank. Do not render
+        // its empty rows as genuine zero data; move to the last valid page
+        // and let the effect issue one bounded corrective fetch. The
+        // clamped page satisfies page <= totalPages, so this terminates.
+        clamped = true
+        setTotal(result.total); setPages(result.totalPages); setPage(Math.max(1, result.totalPages))
+        return
+      }
       setRows(result.purchases); setTotal(result.total); setPages(result.totalPages)
     } catch (reason) { if (seq === listSeqRef.current && isCurrent()) setError(purchaseErrorMessage(reason)) }
-    finally { if (seq === listSeqRef.current && isCurrent()) setLoading(false) }
+    finally { if (!clamped && seq === listSeqRef.current && isCurrent()) setLoading(false) }
   }
   async function syncPurchaseAndReceipts(shopId: string, targetPurchaseId: string, userId: string, pendingOp: PendingReceiveOperation | null, baseline: ReceiveDialogBaseline) {
     if (!isCurrentContext(userId, shopId, targetPurchaseId)) return 'stale' as const

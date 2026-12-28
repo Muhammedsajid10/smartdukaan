@@ -791,5 +791,90 @@ describeSuite('Purchase Service & Model Integration Tests (Phase 4B)', () => {
         expect(supplierDocId).toBe(activeSupplierId);
       });
     });
+
+    it('6.3 should include the whole date-only end day in the shop timezone and exclude the next local day', async () => {
+      const shopC_Id = new mongoose.Types.ObjectId().toHexString();
+      await Purchase.deleteMany({ shopId: shopC_Id });
+      const mk = (purchaseDate: string) =>
+        Purchase.create({
+          shopId: shopC_Id,
+          supplierId: activeSupplierId,
+          purchaseDate: new Date(purchaseDate),
+          taxMode: 'exclusive',
+          status: 'draft',
+          items: [],
+          subtotalPaise: 0,
+          totalDiscountPaise: 0,
+          totalTaxPaise: 0,
+          grandTotalPaise: 0,
+          payment: { status: 'unpaid', paidAmountPaise: 0 },
+          createdBy: ownerUserId,
+          updatedBy: ownerUserId,
+        });
+      // Asia/Kolkata 2026-12-24 spans 2026-12-23T18:30Z .. 2026-12-24T18:30Z (exclusive).
+      await mk('2026-12-23T18:30:00.000Z'); // 00:00:00.000 IST on the 24th -> included
+      await mk('2026-12-24T18:29:59.999Z'); // 23:59:59.999 IST on the 24th -> included
+      await mk('2026-12-24T18:30:00.000Z'); // 00:00:00.000 IST on the 25th -> excluded
+      await mk('2026-12-23T18:29:59.999Z'); // 23:59:59.999 IST on the 23rd -> excluded
+
+      const res = await PurchaseService.listPurchases(
+        shopC_Id,
+        { from: '2026-12-24', to: '2026-12-24' },
+        'Asia/Kolkata'
+      );
+      expect(res.total).toBe(2);
+      const dates = res.purchases.map((p) => new Date(p.purchaseDate).toISOString()).sort();
+      expect(dates).toEqual(['2026-12-23T18:30:00.000Z', '2026-12-24T18:29:59.999Z']);
+
+      await Purchase.deleteMany({ shopId: shopC_Id });
+    });
+
+    it('6.4 should propagate the authorized shop timezone (Asia/Dubai differs from Asia/Kolkata)', async () => {
+      const f = PurchaseService.buildPurchaseDateFilter('2026-12-24', '2026-12-24', 'Asia/Dubai');
+      expect(f.$gte?.toISOString()).toBe('2026-12-23T20:00:00.000Z');
+      expect(f.$lt?.toISOString()).toBe('2026-12-24T20:00:00.000Z');
+    });
+  });
+});
+
+describe('6b. Purchase date filter construction (pure, no DB required)', () => {
+  it('builds inclusive start / exclusive next-day end in the shop timezone', () => {
+    const f = PurchaseService.buildPurchaseDateFilter('2026-12-24', '2026-12-24', 'Asia/Kolkata');
+    expect(f.$gte?.toISOString()).toBe('2026-12-23T18:30:00.000Z');
+    expect(f.$lt?.toISOString()).toBe('2026-12-24T18:30:00.000Z');
+    expect(f.$lte).toBeUndefined();
+  });
+
+  it('preserves explicit timestamp instants as inclusive $gte/$lte', () => {
+    const f = PurchaseService.buildPurchaseDateFilter('2026-12-24T00:00:00Z', '2026-12-24T23:59:59.999Z', 'Asia/Kolkata');
+    expect(f.$gte?.getTime()).toBe(Date.UTC(2026, 11, 24));
+    expect(f.$lte?.getTime()).toBe(Date.UTC(2026, 11, 24, 23, 59, 59, 999));
+  });
+
+  it('falls back to Asia/Kolkata for missing/invalid stored timezone', () => {
+    const missing = PurchaseService.buildPurchaseDateFilter(undefined, '2026-12-24');
+    expect(missing.$lt?.toISOString()).toBe('2026-12-24T18:30:00.000Z');
+    const invalid = PurchaseService.buildPurchaseDateFilter(undefined, '2026-12-24', 'Invalid/Zone');
+    expect(invalid.$lt?.toISOString()).toBe('2026-12-24T18:30:00.000Z');
+  });
+
+  it('rejects reversed and mixed-format empty effective intervals with INVALID_DATE_RANGE', () => {
+    const codeOf = (fn: () => unknown) => {
+      try {
+        fn();
+        return null;
+      } catch (e) {
+        return (e as { code?: string }).code;
+      }
+    };
+    expect(codeOf(() => PurchaseService.buildPurchaseDateFilter('2026-12-25', '2026-12-24', 'Asia/Kolkata'))).toBe(
+      'INVALID_DATE_RANGE'
+    );
+    expect(
+      codeOf(() => PurchaseService.buildPurchaseDateFilter('2026-12-24T18:30:00Z', '2026-12-24', 'Asia/Kolkata'))
+    ).toBe('INVALID_DATE_RANGE');
+    expect(codeOf(() => PurchaseService.buildPurchaseDateFilter('2026-02-30', undefined, 'Asia/Kolkata'))).toBe(
+      'INVALID_DATE_RANGE'
+    );
   });
 });

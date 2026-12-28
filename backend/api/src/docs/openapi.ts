@@ -2729,18 +2729,18 @@ export const openApiSpec = {
             "name": "from",
             "in": "query",
             "required": false,
+            "description": "Inclusive lower bound on purchaseDate. Either a YYYY-MM-DD calendar date (start of that day in the shop's configured IANA timezone, falling back to Asia/Kolkata) or an ISO-8601 timestamp with explicit offset/Z (exact instant).",
             "schema": {
-              "type": "string",
-              "format": "date-time"
+              "type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "required": false,
+            "description": "Inclusive upper bound on purchaseDate. Either a YYYY-MM-DD calendar date (the whole day in the shop's configured IANA timezone, i.e. before the following local midnight) or an ISO-8601 timestamp with explicit offset/Z (exact instant).",
             "schema": {
-              "type": "string",
-              "format": "date-time"
+              "type": "string"
             }
           },
           {

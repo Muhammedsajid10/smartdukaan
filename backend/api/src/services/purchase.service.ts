@@ -14,6 +14,9 @@ import type {
   PurchaseItemInput,
   ReceivePurchaseInput,
 } from '../validators/purchase.validator.js';
+import { resolveDateRangeFilter } from '../utils/date-range.js';
+
+export { resolveDateRangeFilter as buildPurchaseDateFilter };
 
 /**
  * Custom error factory for domain errors.
@@ -298,7 +301,8 @@ export async function createPurchase(
  */
 export async function listPurchases(
   shopId: string,
-  query?: ListPurchasesQuery
+  query?: ListPurchasesQuery,
+  timeZone?: string
 ): Promise<ListPurchasesResult> {
   const shopObjectId = new mongoose.Types.ObjectId(shopId);
   const page = Math.max(1, query?.page ?? 1);
@@ -318,13 +322,10 @@ export async function listPurchases(
   }
 
   if (query?.from || query?.to) {
-    filter.purchaseDate = {};
-    if (query.from) {
-      filter.purchaseDate.$gte = new Date(query.from);
-    }
-    if (query.to) {
-      filter.purchaseDate.$lte = new Date(query.to);
-    }
+    // Date-only bounds resolve in the authorized shop's timezone (Asia/Kolkata
+    // fallback); explicit timestamps stay exact instants. Throws
+    // InvalidDateRangeError (INVALID_DATE_RANGE) for empty/reversed intervals.
+    filter.purchaseDate = resolveDateRangeFilter(query.from, query.to, timeZone);
   }
 
   const [purchases, total] = await Promise.all([

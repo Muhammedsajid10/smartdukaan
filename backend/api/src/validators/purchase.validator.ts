@@ -6,6 +6,7 @@ import {
   ATTACHMENT_CATEGORIES,
 } from '../models/purchase.model.js';
 import { objectIdSchema } from './product.validator.js';
+import { isValidDateFilterValue } from '../utils/date-range.js';
 
 export const purchaseItemInputSchema = z
   .object({
@@ -139,12 +140,12 @@ export const listPurchasesQuerySchema = z.object({
       from: z
         .string()
         .trim()
-        .refine((v) => !isNaN(Date.parse(v)), { message: 'Invalid from date' })
+        .refine((v) => isValidDateFilterValue(v), { message: 'Invalid from date' })
         .optional(),
       to: z
         .string()
         .trim()
-        .refine((v) => !isNaN(Date.parse(v)), { message: 'Invalid to date' })
+        .refine((v) => isValidDateFilterValue(v), { message: 'Invalid to date' })
         .optional(),
       page: z.coerce.number().int().min(1).default(1),
       limit: z.coerce.number().int().min(1).max(100).default(50),

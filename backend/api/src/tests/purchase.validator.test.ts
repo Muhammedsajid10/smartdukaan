@@ -390,6 +390,55 @@ describe('Purchase Request Validators (Phase 4B)', () => {
 
       expect(listPurchasesQuerySchema.safeParse(payload).success).toBe(false);
     });
+
+    it('4.4 should accept strict YYYY-MM-DD date-only from/to (incl. leap day)', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID },
+        query: { from: '2024-02-29', to: '2024-02-29' },
+      };
+      const result = listPurchasesQuerySchema.safeParse(payload);
+      expect(result.success).toBe(true);
+      if (result.success && result.data.query) {
+        expect(result.data.query.from).toBe('2024-02-29');
+        expect(result.data.query.to).toBe('2024-02-29');
+      }
+    });
+
+    it('4.5 should reject impossible calendar dates', () => {
+      for (const bad of ['2026-02-30', '2026-02-29', '2026-13-01', '2026-04-31']) {
+        const payload = { params: { shopId: VALID_SHOP_ID }, query: { from: bad } };
+        expect(listPurchasesQuerySchema.safeParse(payload).success).toBe(false);
+      }
+    });
+
+    it('4.6 should reject ambiguous formats and offset-less timestamps', () => {
+      for (const bad of ['12/24/2026', '1', '2026-12-24T10:00:00', '2026-12-24 10:00:00Z', 'Dec 24 2026']) {
+        const payload = { params: { shopId: VALID_SHOP_ID }, query: { to: bad } };
+        expect(listPurchasesQuerySchema.safeParse(payload).success).toBe(false);
+      }
+    });
+
+    it('4.7 should accept explicit-offset timestamps and reject invalid time components', () => {
+      const ok = {
+        params: { shopId: VALID_SHOP_ID },
+        query: { from: '2026-12-24T00:00:00+05:30', to: '2026-12-24T23:59:59.999Z' },
+      };
+      expect(listPurchasesQuerySchema.safeParse(ok).success).toBe(true);
+
+      for (const bad of ['2026-12-24T24:00:00Z', '2026-12-24T10:00:60Z', '2026-12-24T10:00:00+15:00']) {
+        const payload = { params: { shopId: VALID_SHOP_ID }, query: { from: bad } };
+        expect(listPurchasesQuerySchema.safeParse(payload).success).toBe(false);
+      }
+    });
+
+    it('4.8 format validation is timezone-independent; reversed effective ranges pass format checks (service rejects them)', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID },
+        query: { from: '2026-12-25', to: '2026-12-24' },
+      };
+      // Ordering is resolved against the shop timezone in the service layer.
+      expect(listPurchasesQuerySchema.safeParse(payload).success).toBe(true);
+    });
   });
 
   describe('5. payPurchaseSchema', () => {

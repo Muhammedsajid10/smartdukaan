@@ -318,6 +318,114 @@ describeSuite('Purchase Routes & RBAC Integration Tests (Phase 4B)', () => {
 
       expect(res.status).toBe(403);
     });
+
+    it('2.4 should reject reversed date-only range with 400', async () => {
+      const res = await request(app)
+        .get(`/api/v1/shops/${shopAId}/purchases?from=2026-12-25&to=2026-12-24`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('2.5 should reject impossible calendar date with 400', async () => {
+      const res = await request(app)
+        .get(`/api/v1/shops/${shopAId}/purchases?from=2026-02-30`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('2.6 should include the whole date-only end day in the authorized shop timezone (default Asia/Kolkata)', async () => {
+      const base = {
+        shopId: new mongoose.Types.ObjectId(shopAId),
+        status: 'draft' as const,
+        taxMode: 'exclusive' as const,
+        items: [],
+        payment: { status: 'unpaid' as const, paidAmountPaise: 0 },
+        subtotalPaise: 0,
+        totalDiscountPaise: 0,
+        totalTaxPaise: 0,
+        grandTotalPaise: 0,
+        createdBy: ownerUser._id,
+        updatedBy: ownerUser._id,
+      };
+      // 2026-12-24 in Asia/Kolkata spans 2026-12-23T18:30Z .. 2026-12-24T18:30Z (exclusive).
+      const included = await Purchase.create({ ...base, purchaseDate: new Date('2026-12-24T18:29:59.999Z') });
+      const excluded = await Purchase.create({ ...base, purchaseDate: new Date('2026-12-24T18:30:00.000Z') });
+      try {
+        const res = await request(app)
+          .get(`/api/v1/shops/${shopAId}/purchases?from=2026-12-24&to=2026-12-24&limit=100`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+
+        expect(res.status).toBe(200);
+        const ids = (res.body.data.purchases as Array<{ _id: string }>).map((p) => p._id);
+        expect(ids).toContain(included._id.toHexString());
+        expect(ids).not.toContain(excluded._id.toHexString());
+      } finally {
+        await Purchase.deleteMany({ _id: { $in: [included._id, excluded._id] } });
+      }
+    });
+
+    it('2.7 should propagate an explicit Asia/Dubai shop timezone through the route and ignore a client timezone', async () => {
+      const shopC = await Shop.create({
+        name: 'Dubai Timezone Purchase Test Shop',
+        slug: `dubai-tz-${new mongoose.Types.ObjectId().toHexString()}`,
+        currency: 'INR',
+        timezone: 'Asia/Dubai',
+        status: 'active',
+      });
+      try {
+        await ShopMembership.create({
+          userId: ownerUser._id,
+          shopId: shopC._id,
+          role: 'owner',
+          status: 'active',
+        });
+        const base = {
+          shopId: shopC._id,
+          status: 'draft' as const,
+          taxMode: 'exclusive' as const,
+          items: [],
+          payment: { status: 'unpaid' as const, paidAmountPaise: 0 },
+          subtotalPaise: 0,
+          totalDiscountPaise: 0,
+          totalTaxPaise: 0,
+          grandTotalPaise: 0,
+          createdBy: ownerUser._id,
+          updatedBy: ownerUser._id,
+        };
+        // 2026-12-24 in Asia/Dubai spans 2026-12-23T20:00:00.000Z (inclusive)
+        // to 2026-12-24T20:00:00.000Z (exclusive).
+        const dayStart = await Purchase.create({ ...base, purchaseDate: new Date('2026-12-23T20:00:00.000Z') });
+        const lastMs = await Purchase.create({ ...base, purchaseDate: new Date('2026-12-24T19:59:59.999Z') });
+        const previousDayLastMs = await Purchase.create({ ...base, purchaseDate: new Date('2026-12-23T19:59:59.999Z') });
+        const nextDayStart = await Purchase.create({ ...base, purchaseDate: new Date('2026-12-24T20:00:00.000Z') });
+
+        const res = await request(app)
+          .get(`/api/v1/shops/${shopC._id.toHexString()}/purchases?from=2026-12-24&to=2026-12-24&limit=100&timezone=UTC`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+
+        expect(res.status).toBe(200);
+        const ids = (res.body.data.purchases as Array<{ _id: string }>).map((p) => p._id);
+        expect(ids).toContain(dayStart._id.toHexString());
+        expect(ids).toContain(lastMs._id.toHexString());
+        expect(ids).not.toContain(previousDayLastMs._id.toHexString());
+        expect(ids).not.toContain(nextDayStart._id.toHexString());
+        expect(res.body.data.total).toBe(2);
+
+        const denied = await request(app)
+          .get(`/api/v1/shops/${shopC._id.toHexString()}/purchases?from=2026-12-24&to=2026-12-24`)
+          .set('Authorization', `Bearer ${shopBUserToken}`);
+
+        expect(denied.status).toBe(403);
+      } finally {
+        await Purchase.deleteMany({ shopId: shopC._id });
+        await ShopMembership.deleteMany({ shopId: shopC._id });
+        await Shop.deleteOne({ _id: shopC._id });
+      }
+    });
   });
 
   describe('3. GET /api/v1/shops/:shopId/purchases/:purchaseId (Purchase Details)', () => {

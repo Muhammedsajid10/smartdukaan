@@ -35,6 +35,10 @@ function handlePurchaseError(
   const errorCode = (err as any)?.code || (err as any)?.message;
 
   switch (errorCode) {
+    case 'INVALID_DATE_RANGE':
+      sendError(res, err.message || 'Invalid date range', 400);
+      return;
+
     case 'PURCHASE_NOT_FOUND':
     case 'PRODUCT_NOT_FOUND':
     case 'SUPPLIER_NOT_FOUND':
@@ -123,10 +127,10 @@ export const listPurchases = async (
 ): Promise<void> => {
   try {
     const shopId = String(req.params.shopId);
-    const result = await PurchaseService.listPurchases(shopId, req.query as any);
+    const result = await PurchaseService.listPurchases(shopId, req.query as any, req.shop?.timezone);
     sendSuccess(res, serializePurchaseResponse(result));
   } catch (error: unknown) {
-    next(error);
+    handlePurchaseError(error, res, next);
   }
 };
 
