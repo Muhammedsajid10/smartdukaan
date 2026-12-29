@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  normalizeOptionalTextForCreate,
+  normalizeOptionalTextForUpdate,
+} from '../src/lib/optional-text.ts'
+import {
   canManageSuppliers,
   canViewSuppliers,
   createOwnerAwareLock,
@@ -458,4 +462,22 @@ test('P2-A1.22: stale success and stale failure outcomes cannot mutate state or 
   assert.equal(gate.complete(stale), false)
   assert.equal(gate.isCurrent(current), true)
   assert.equal(gate.complete(current), true)
+})
+
+test('P2-A3.1: create normalization omits empty optional text and trims valid values', () => {
+  assert.equal(normalizeOptionalTextForCreate(undefined), undefined)
+  assert.equal(normalizeOptionalTextForCreate(null), undefined)
+  assert.equal(normalizeOptionalTextForCreate(''), undefined)
+  assert.equal(normalizeOptionalTextForCreate('   '), undefined)
+  assert.equal(normalizeOptionalTextForCreate('  +919876543210  '), '+919876543210')
+  assert.equal(normalizeOptionalTextForCreate('  abc  ', (value) => value.toUpperCase()), 'ABC')
+})
+
+test('P2-A3.2: update normalization keeps undefined omitted and emits explicit null for empty values', () => {
+  assert.equal(normalizeOptionalTextForUpdate(undefined), undefined)
+  assert.equal(normalizeOptionalTextForUpdate(null), null)
+  assert.equal(normalizeOptionalTextForUpdate(''), null)
+  assert.equal(normalizeOptionalTextForUpdate('   '), null)
+  assert.equal(normalizeOptionalTextForUpdate('  Updated value  '), 'Updated value')
+  assert.equal(normalizeOptionalTextForUpdate('  abc  ', (value) => value.toUpperCase()), 'ABC')
 })

@@ -17,6 +17,15 @@ export type Supplier = {
   updatedAt: string
 }
 export type SupplierInput = Pick<Supplier, 'name'> & Partial<Pick<Supplier, 'phone' | 'email' | 'address' | 'gstNumber' | 'notes'>>
+export type SupplierUpdateInput = {
+  name?: string
+  phone?: string | null
+  email?: string | null
+  address?: string | null
+  gstNumber?: string | null
+  notes?: string | null
+  status?: SupplierStatus
+}
 export type SupplierList = PageResult & { suppliers: Supplier[] }
 
 export type PurchaseStatus = 'draft' | 'confirmed' | 'partially_received' | 'received' | 'cancelled'
@@ -70,6 +79,14 @@ export type PurchaseInput = {
   items?: PurchaseItemInput[]
   notes?: string
 }
+export type PurchaseUpdateInput = {
+  supplierId?: string | null
+  invoiceNumber?: string | null
+  purchaseDate?: string
+  taxMode?: 'exclusive' | 'inclusive'
+  items?: PurchaseItemInput[]
+  notes?: string | null
+}
 export type PurchaseReceipt = {
   _id: string
   purchaseId: string; idempotencyKey?: string;
@@ -100,7 +117,7 @@ export async function listSuppliers(shopId: string, query: { search?: string; st
 }
 export async function getSupplier(shopId: string, id: string) { return (await apiRequest<ApiResponse<Supplier>>(`${base(shopId, 'suppliers')}/${encodeURIComponent(id)}`)).data }
 export async function createSupplier(shopId: string, input: SupplierInput) { return (await apiRequest<ApiResponse<Supplier>>(base(shopId, 'suppliers'), { ...json(input) })).data }
-export async function updateSupplier(shopId: string, id: string, input: Partial<SupplierInput> & { status?: SupplierStatus }) { return (await apiRequest<ApiResponse<Supplier>>(`${base(shopId, 'suppliers')}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) })).data }
+export async function updateSupplier(shopId: string, id: string, input: SupplierUpdateInput) { return (await apiRequest<ApiResponse<Supplier>>(`${base(shopId, 'suppliers')}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) })).data }
 export async function deactivateSupplier(shopId: string, id: string) { return (await apiRequest<ApiResponse<Supplier>>(`${base(shopId, 'suppliers')}/${encodeURIComponent(id)}`, { method: 'DELETE' })).data }
 
 export async function listPurchases(shopId: string, query: { status?: PurchaseStatus | 'all'; supplierId?: string; from?: string; to?: string; page?: number; limit?: number } = {}) {
@@ -110,7 +127,7 @@ export async function listPurchases(shopId: string, query: { status?: PurchaseSt
 }
 export async function getPurchase(shopId: string, id: string) { return (await apiRequest<ApiResponse<Purchase>>(`${base(shopId, 'purchases')}/${encodeURIComponent(id)}`)).data }
 export async function createPurchase(shopId: string, input: PurchaseInput) { return (await apiRequest<ApiResponse<Purchase>>(base(shopId, 'purchases'), { ...json(input) })).data }
-export async function updatePurchase(shopId: string, id: string, input: PurchaseInput) { return (await apiRequest<ApiResponse<Purchase>>(`${base(shopId, 'purchases')}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) })).data }
+export async function updatePurchase(shopId: string, id: string, input: PurchaseUpdateInput) { return (await apiRequest<ApiResponse<Purchase>>(`${base(shopId, 'purchases')}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) })).data }
 export async function confirmPurchase(shopId: string, id: string) { return (await apiRequest<ApiResponse<Purchase>>(`${base(shopId, 'purchases')}/${encodeURIComponent(id)}/confirm`, { method: 'POST' })).data }
 export async function cancelPurchase(shopId: string, id: string) { return (await apiRequest<ApiResponse<Purchase>>(`${base(shopId, 'purchases')}/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).data }
 export async function recordPurchasePayment(shopId: string, id: string, input: { method: PurchasePaymentMethod; paymentDate?: string; paymentReference?: string }) { return (await apiRequest<ApiResponse<Purchase>>(`${base(shopId, 'purchases')}/${encodeURIComponent(id)}/pay`, json(input))).data }

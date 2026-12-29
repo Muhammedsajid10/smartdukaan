@@ -471,10 +471,24 @@ describeSuite('Purchase Routes & RBAC Integration Tests (Phase 4B)', () => {
 
   describe('4. PATCH /api/v1/shops/:shopId/purchases/:purchaseId (Update Draft)', () => {
     let editablePurchaseId: string;
+    let replacementSupplierId: string;
 
     beforeAll(async () => {
+      const replacementSupplier = await Supplier.create({
+        shopId: new mongoose.Types.ObjectId(shopAId),
+        name: 'Replacement Route Supplier',
+        status: 'active',
+        createdBy: ownerUser._id,
+        updatedBy: ownerUser._id,
+      });
+      replacementSupplierId = replacementSupplier._id.toHexString();
+
       const p = await Purchase.create({
         shopId: new mongoose.Types.ObjectId(shopAId),
+        supplierId: new mongoose.Types.ObjectId(testSupplierId),
+        supplierName: 'Calicut Wholesale Parts',
+        invoiceNumber: 'INV-EDIT-ORIGINAL',
+        notes: 'Original route notes',
         status: 'draft',
         taxMode: 'exclusive',
         items: [],
@@ -501,6 +515,7 @@ describeSuite('Purchase Routes & RBAC Integration Tests (Phase 4B)', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.invoiceNumber).toBe('INV-UPDATED-99');
+      expect(res.body.data.supplierName).toBe('Calicut Wholesale Parts');
     });
 
     it('4.2 should reject Cashier with 403 Forbidden', async () => {
@@ -510,6 +525,72 @@ describeSuite('Purchase Routes & RBAC Integration Tests (Phase 4B)', () => {
         .send({ notes: 'cashier edit' });
 
       expect(res.status).toBe(403);
+    });
+
+    it('4.3 should reject empty or whitespace-only invoiceNumber and notes with 400', async () => {
+      for (const field of ['invoiceNumber', 'notes']) {
+        for (const value of ['', '   ']) {
+          const res = await request(app)
+            .patch(`/api/v1/shops/${shopAId}/purchases/${editablePurchaseId}`)
+            .set('Authorization', `Bearer ${ownerToken}`)
+            .send({ [field]: value });
+
+          expect(res.status, `${field} should reject ${JSON.stringify(value)}`).toBe(400);
+          expect(res.body.success).toBe(false);
+        }
+      }
+
+      const stored = await Purchase.findById(editablePurchaseId).lean();
+      expect(stored?.supplierName).toBe('Calicut Wholesale Parts');
+      expect(stored?.invoiceNumber).toBe('INV-UPDATED-99');
+      expect(stored?.notes).toBe('Updated wholesale order notes');
+    });
+
+    it('4.4 should clear supplierId, cached supplierName, invoiceNumber, and notes with explicit null', async () => {
+      const res = await request(app)
+        .patch(`/api/v1/shops/${shopAId}/purchases/${editablePurchaseId}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          supplierId: null,
+          invoiceNumber: null,
+          notes: null,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.supplierId).toBeNull();
+      for (const field of ['supplierName', 'invoiceNumber', 'notes']) {
+        expect(res.body.data, `${field} should be absent from response`).not.toHaveProperty(field);
+      }
+
+      const stored = await Purchase.findById(editablePurchaseId).lean();
+      expect(stored?.supplierId).toBeNull();
+      for (const field of ['supplierName', 'invoiceNumber', 'notes']) {
+        expect(stored, `${field} should be removed from storage`).not.toHaveProperty(field);
+      }
+    });
+
+    it('4.5 should set supplierId and cached supplierName when assigning a valid supplier', async () => {
+      const res = await request(app)
+        .patch(`/api/v1/shops/${shopAId}/purchases/${editablePurchaseId}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          supplierId: replacementSupplierId,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.supplierName).toBe('Replacement Route Supplier');
+      const supplierId = res.body.data.supplierId?._id ?? res.body.data.supplierId;
+      expect(supplierId).toBe(replacementSupplierId);
+      expect(res.body.data).not.toHaveProperty('invoiceNumber');
+      expect(res.body.data).not.toHaveProperty('notes');
+
+      const stored = await Purchase.findById(editablePurchaseId).lean();
+      expect(stored?.supplierId?.toString()).toBe(replacementSupplierId);
+      expect(stored?.supplierName).toBe('Replacement Route Supplier');
+      expect(stored).not.toHaveProperty('invoiceNumber');
+      expect(stored).not.toHaveProperty('notes');
     });
   });
 

@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useShopManagement } from '@/context/shop-context'
 import { useAuth } from '@/context/auth-context'
 import { parseAmount, parseQty, rupeesToPaise, formatWhen } from '@/lib/format'
+import { normalizeOptionalTextForCreate, normalizeOptionalTextForUpdate } from '@/lib/optional-text'
 import { success, failure } from '@/lib/toast'
 import { listProducts, type ProductRecord } from '@/services/product-service'
 import { AuthError } from '@/services/auth-service'
@@ -22,7 +23,7 @@ import {
   cancelPurchase, confirmPurchase, createPurchase, deleteAttachment, getAttachmentDownload, getPurchase,
   listAttachments, listPurchaseReceipts, listPurchases, purchaseErrorMessage, receivePurchase, recordPurchasePayment,
   updatePurchase, uploadAttachment, type Attachment, type Purchase, type PurchaseInput, type PurchaseItemInput,
-  type PurchasePaymentMethod, type PurchaseReceipt, type PurchaseStatus, type Supplier, listSuppliers,
+  type PurchasePaymentMethod, type PurchaseReceipt, type PurchaseStatus, type PurchaseUpdateInput, type Supplier, listSuppliers,
 } from '@/services/purchase-service'
 
 const pageSize = 20
@@ -411,7 +412,9 @@ export function PurchasesPage() {
     setFormError(''); const items = parsedItems(); if (!items) return
     if (supplierId !== 'none' && !suppliers.some((supplier) => supplier._id === supplierId)) { setFormError('Choose an active supplier.'); return }
     if (invoice.length > 100 || notes.length > 1000) { setFormError('Invoice number must be at most 100 characters and notes at most 1000 characters.'); return }
-    const body: PurchaseInput = { supplierId: supplierId === 'none' ? null : supplierId, invoiceNumber: invoice.trim() || undefined, purchaseDate: date ? new Date(`${date}T12:00:00`).toISOString() : undefined, taxMode, items, notes: notes.trim() || undefined }
+    const common = { supplierId: supplierId === 'none' ? null : supplierId, purchaseDate: date ? new Date(`${date}T12:00:00`).toISOString() : undefined, taxMode, items }
+    const createBody: PurchaseInput = { ...common, invoiceNumber: normalizeOptionalTextForCreate(invoice), notes: normalizeOptionalTextForCreate(notes) }
+    const updateBody: PurchaseUpdateInput = { ...common, invoiceNumber: normalizeOptionalTextForUpdate(invoice), notes: normalizeOptionalTextForUpdate(notes) }
     // Monotonic operation baseline (G2): identity-bound to this submit and
     // invalidated by workspace/route/membership changes and unmount, so an
     // older operation cannot resurrect after returning to identical IDs.
@@ -424,7 +427,7 @@ export function PurchasesPage() {
     const isCurrent = () => draftBaselineRef.current === baseline && isCurrentContext(operationUserId, operationShopId, targetPurchaseId)
     setPending(true)
     try {
-      const saved = editing ? await updatePurchase(operationShopId, editing._id, body) : await createPurchase(operationShopId, body)
+      const saved = editing ? await updatePurchase(operationShopId, editing._id, updateBody) : await createPurchase(operationShopId, createBody)
       if (!isCurrent()) return
       success(editing ? 'Draft updated.' : 'Purchase draft created.')
       setDialog(null)

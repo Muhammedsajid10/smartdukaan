@@ -348,6 +348,79 @@ describe('Purchase Request Validators (Phase 4B)', () => {
       const result = updatePurchaseSchema.safeParse(payload);
       expect(result.success).toBe(false);
     });
+
+    it('3.4 should accept explicit null for clearable update fields and supplier relation', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          supplierId: null,
+          invoiceNumber: null,
+          notes: null,
+        },
+      };
+
+      const result = updatePurchaseSchema.safeParse(payload);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body).toEqual({
+          supplierId: null,
+          invoiceNumber: null,
+          notes: null,
+        });
+      }
+    });
+
+    it('3.5 should trim valid non-empty invoiceNumber and notes updates', () => {
+      const result = updatePurchaseSchema.safeParse({
+        params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+        body: {
+          invoiceNumber: '  INV-TRIM-001  ',
+          notes: '  Trimmed notes  ',
+        },
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body.invoiceNumber).toBe('INV-TRIM-001');
+        expect(result.data.body.notes).toBe('Trimmed notes');
+      }
+    });
+
+    it('3.6 should reject empty or whitespace-only invoiceNumber and notes updates', () => {
+      for (const field of ['invoiceNumber', 'notes'] as const) {
+        for (const value of ['', '   ']) {
+          const result = updatePurchaseSchema.safeParse({
+            params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+            body: { [field]: value },
+          });
+          expect(result.success, `${field} should reject ${JSON.stringify(value)}`).toBe(false);
+        }
+      }
+    });
+
+    it('3.7 should keep non-clearable update fields non-nullable', () => {
+      for (const body of [
+        { purchaseDate: null },
+        { taxMode: null },
+        { items: null },
+      ]) {
+        const result = updatePurchaseSchema.safeParse({
+          params: { shopId: VALID_SHOP_ID, purchaseId: VALID_PURCHASE_ID },
+          body,
+        });
+        expect(result.success).toBe(false);
+      }
+    });
+
+    it('3.8 should keep create invoiceNumber and notes non-nullable', () => {
+      for (const field of ['invoiceNumber', 'notes'] as const) {
+        const result = createPurchaseSchema.safeParse({
+          params: { shopId: VALID_SHOP_ID },
+          body: { [field]: null },
+        });
+        expect(result.success, `${field} should remain non-nullable on create`).toBe(false);
+      }
+    });
   });
 
   describe('4. listPurchasesQuerySchema', () => {

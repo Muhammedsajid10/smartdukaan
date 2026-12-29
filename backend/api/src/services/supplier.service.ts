@@ -136,24 +136,43 @@ export async function updateSupplier(
   const supplierObjectId = new mongoose.Types.ObjectId(supplierId);
   const userObjectId = new mongoose.Types.ObjectId(userId);
 
-  const updates: Record<string, any> = {
+  const updateSet: Record<string, any> = {
     updatedBy: userObjectId,
   };
+  const updateUnset: Record<string, ''> = {};
 
-  if (input.name !== undefined) updates.name = input.name.trim();
-  if (input.phone !== undefined) updates.phone = input.phone.trim() || undefined;
-  if (input.email !== undefined) updates.email = input.email.trim().toLowerCase() || undefined;
-  if (input.address !== undefined) updates.address = input.address.trim() || undefined;
-  if (input.gstNumber !== undefined) updates.gstNumber = input.gstNumber.trim().toUpperCase() || undefined;
-  if (input.notes !== undefined) updates.notes = input.notes.trim() || undefined;
-  if (input.status !== undefined) updates.status = input.status;
+  if (input.name !== undefined) updateSet.name = input.name.trim();
+  if (input.phone !== undefined) {
+    if (input.phone === null) updateUnset.phone = '';
+    else updateSet.phone = input.phone.trim();
+  }
+  if (input.email !== undefined) {
+    if (input.email === null) updateUnset.email = '';
+    else updateSet.email = input.email.trim().toLowerCase();
+  }
+  if (input.address !== undefined) {
+    if (input.address === null) updateUnset.address = '';
+    else updateSet.address = input.address.trim();
+  }
+  if (input.gstNumber !== undefined) {
+    if (input.gstNumber === null) updateUnset.gstNumber = '';
+    else updateSet.gstNumber = input.gstNumber.trim().toUpperCase();
+  }
+  if (input.notes !== undefined) {
+    if (input.notes === null) updateUnset.notes = '';
+    else updateSet.notes = input.notes.trim();
+  }
+  if (input.status !== undefined) updateSet.status = input.status;
+
+  const update: Record<string, any> = { $set: updateSet };
+  if (Object.keys(updateUnset).length > 0) update.$unset = updateUnset;
 
   const supplier = await Supplier.findOneAndUpdate(
     {
       _id: supplierObjectId,
       shopId: shopObjectId,
     },
-    { $set: updates },
+    update,
     { returnDocument: 'after', runValidators: true }
   )
     .populate('createdBy', 'fullName')

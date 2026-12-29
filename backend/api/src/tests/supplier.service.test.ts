@@ -246,6 +246,83 @@ describeSuite('Supplier Service & Model Integration Tests (Phase 4A)', () => {
     });
   });
 
+  describe('4b. Optional Field Clearing and Update Semantics (P2-A3)', () => {
+    let optionalSupplierId: string;
+
+    beforeAll(async () => {
+      const s = await SupplierService.createSupplier(shopA_Id, userId, {
+        name: 'Optional Fields Supplier',
+        phone: '+919111100000',
+        email: 'original@example.com',
+        address: 'Original Address',
+        gstNumber: '32ABCDE1234F1Z5',
+        notes: 'Original notes',
+      });
+      optionalSupplierId = s._id.toHexString();
+    });
+
+    it('4b.1 should clear explicitly null fields and preserve omitted fields', async () => {
+      const updated = await SupplierService.updateSupplier(shopA_Id, optionalSupplierId, userId, {
+        phone: null,
+        email: null,
+      });
+
+      expect(updated.name).toBe('Optional Fields Supplier');
+      expect(updated.phone).toBeUndefined();
+      expect(updated.email).toBeUndefined();
+      expect(updated.address).toBe('Original Address');
+      expect(updated.gstNumber).toBe('32ABCDE1234F1Z5');
+      expect(updated.notes).toBe('Original notes');
+
+      const stored = await Supplier.findById(optionalSupplierId).lean();
+      expect(stored).not.toHaveProperty('phone');
+      expect(stored).not.toHaveProperty('email');
+      expect(stored?.address).toBe('Original Address');
+      expect(stored?.gstNumber).toBe('32ABCDE1234F1Z5');
+      expect(stored?.notes).toBe('Original notes');
+    });
+
+    it('4b.2 should store trimmed normalized replacements and preserve omitted name', async () => {
+      const updated = await SupplierService.updateSupplier(shopA_Id, optionalSupplierId, userId, {
+        phone: '  +919222200000  ',
+        email: '  UPPER@EXAMPLE.COM  ',
+        address: '  New Address  ',
+        gstNumber: '  09abcde1234f1z5  ',
+        notes: '  New notes  ',
+      });
+
+      expect(updated.name).toBe('Optional Fields Supplier');
+      expect(updated.phone).toBe('+919222200000');
+      expect(updated.email).toBe('upper@example.com');
+      expect(updated.address).toBe('New Address');
+      expect(updated.gstNumber).toBe('09ABCDE1234F1Z5');
+      expect(updated.notes).toBe('New notes');
+    });
+
+    it('4b.3 should remove all optional fields from storage when cleared with null', async () => {
+      const updated = await SupplierService.updateSupplier(shopA_Id, optionalSupplierId, userId, {
+        phone: null,
+        email: null,
+        address: null,
+        gstNumber: null,
+        notes: null,
+      });
+
+      expect(updated.name).toBe('Optional Fields Supplier');
+      expect(updated.phone).toBeUndefined();
+      expect(updated.email).toBeUndefined();
+      expect(updated.address).toBeUndefined();
+      expect(updated.gstNumber).toBeUndefined();
+      expect(updated.notes).toBeUndefined();
+
+      const stored = await Supplier.findById(optionalSupplierId).lean();
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes']) {
+        expect(stored, `${field} should be removed from storage`).not.toHaveProperty(field);
+      }
+      expect(stored?.name).toBe('Optional Fields Supplier');
+    });
+  });
+
   describe('5. Model Index Verification', () => {
     it('5.1 should define compound indexes on { shopId, status }, { shopId, name }, { shopId, createdAt }', async () => {
       await Supplier.init(); // Ensure indexes are built in test database

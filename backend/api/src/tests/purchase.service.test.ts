@@ -400,6 +400,106 @@ describeSuite('Purchase Service & Model Integration Tests (Phase 4B)', () => {
     });
   });
 
+  describe('2b. Optional Field Clearing and Supplier Cache Semantics (P2-A3)', () => {
+    let secondSupplierId: string;
+    let clearableDraftId: string;
+
+    beforeAll(async () => {
+      const secondSupplier = await SupplierService.createSupplier(shopA_Id, ownerUserId, {
+        name: 'Second Active Supplier',
+      });
+      secondSupplierId = secondSupplier._id.toHexString();
+
+      const draft = await PurchaseService.createPurchase(shopA_Id, ownerUserId, {
+        supplierId: activeSupplierId,
+        invoiceNumber: 'INV-CLEAR-001',
+        notes: 'Original purchase notes',
+        items: [
+          {
+            productId: standaloneProductId,
+            orderedQuantity: 3,
+            unitCostPaise: 4000,
+            taxRatePct: 0,
+            discountPaise: 0,
+          },
+        ],
+      });
+      clearableDraftId = draft._id.toHexString();
+    });
+
+    it('2b.1 should preserve omitted supplier, invoice, and notes fields', async () => {
+      const updated = await PurchaseService.updatePurchase(shopA_Id, clearableDraftId, ownerUserId, {
+        notes: 'Updated notes only',
+      });
+
+      expect(updated.supplierName).toBe('Kerala Mobile Spares Wholesaler');
+      expect(updated.invoiceNumber).toBe('INV-CLEAR-001');
+      expect(updated.notes).toBe('Updated notes only');
+      const supplierDocId = (updated.supplierId as any)?._id
+        ? (updated.supplierId as any)._id.toString()
+        : updated.supplierId?.toString();
+      expect(supplierDocId).toBe(activeSupplierId);
+      expect(updated.subtotalPaise).toBe(12000);
+    });
+
+    it('2b.2 should clear supplierId and cached supplierName atomically while preserving other fields', async () => {
+      const updated = await PurchaseService.updatePurchase(shopA_Id, clearableDraftId, ownerUserId, {
+        supplierId: null,
+      });
+
+      expect(updated.supplierId).toBeNull();
+      expect(updated.supplierName).toBeUndefined();
+      expect(updated.invoiceNumber).toBe('INV-CLEAR-001');
+      expect(updated.notes).toBe('Updated notes only');
+
+      const stored = await Purchase.findById(clearableDraftId).lean();
+      expect(stored?.supplierId).toBeNull();
+      expect(stored).not.toHaveProperty('supplierName');
+      expect(stored?.invoiceNumber).toBe('INV-CLEAR-001');
+      expect(stored?.notes).toBe('Updated notes only');
+    });
+
+    it('2b.3 should clear invoiceNumber and notes with explicit null while preserving items and totals', async () => {
+      const updated = await PurchaseService.updatePurchase(shopA_Id, clearableDraftId, ownerUserId, {
+        invoiceNumber: null,
+        notes: null,
+      });
+
+      expect(updated.invoiceNumber).toBeUndefined();
+      expect(updated.notes).toBeUndefined();
+      expect(updated.supplierId).toBeNull();
+      expect(updated.items).toHaveLength(1);
+      expect(updated.subtotalPaise).toBe(12000);
+
+      const stored = await Purchase.findById(clearableDraftId).lean();
+      expect(stored).not.toHaveProperty('invoiceNumber');
+      expect(stored).not.toHaveProperty('notes');
+      expect(stored).not.toHaveProperty('supplierName');
+      expect(stored?.supplierId).toBeNull();
+      expect(stored?.items).toHaveLength(1);
+    });
+
+    it('2b.4 should set supplierId and refresh supplierName when assigning a valid supplier', async () => {
+      const updated = await PurchaseService.updatePurchase(shopA_Id, clearableDraftId, ownerUserId, {
+        supplierId: secondSupplierId,
+      });
+
+      expect(updated.supplierName).toBe('Second Active Supplier');
+      const supplierDocId = (updated.supplierId as any)?._id
+        ? (updated.supplierId as any)._id.toString()
+        : updated.supplierId?.toString();
+      expect(supplierDocId).toBe(secondSupplierId);
+      expect(updated.invoiceNumber).toBeUndefined();
+      expect(updated.notes).toBeUndefined();
+
+      const stored = await Purchase.findById(clearableDraftId).lean();
+      expect(stored?.supplierId?.toString()).toBe(secondSupplierId);
+      expect(stored?.supplierName).toBe('Second Active Supplier');
+      expect(stored).not.toHaveProperty('invoiceNumber');
+      expect(stored).not.toHaveProperty('notes');
+    });
+  });
+
   describe('3. Purchase Confirmation (Lifecycle & Invariant Verification)', () => {
     it('3.1 should confirm a draft purchase without modifying inventory or StockMovement', async () => {
       // Check initial inventory

@@ -20,8 +20,9 @@ import {
   type SupplierScope,
   type SupplierWorkspaceLifetime,
 } from '@/lib/supplier-safety'
+import { normalizeOptionalTextForCreate, normalizeOptionalTextForUpdate } from '@/lib/optional-text'
 import { AuthError } from '@/services/auth-service'
-import { createSupplier, deactivateSupplier, getSupplier, listSuppliers, purchaseErrorMessage, updateSupplier, type Supplier, type SupplierInput, type SupplierStatus } from '@/services/purchase-service'
+import { createSupplier, deactivateSupplier, getSupplier, listSuppliers, purchaseErrorMessage, updateSupplier, type Supplier, type SupplierInput, type SupplierStatus, type SupplierUpdateInput } from '@/services/purchase-service'
 
 type SupplierForm = SupplierInput & { status: SupplierStatus }
 type SupplierOperation = {
@@ -232,22 +233,19 @@ function SupplierWorkspace({ scope, canManage, sessionKey }: { scope: SupplierSc
     const mode = target === 'new' ? 'create' : 'update'
     const shopId = scope.shopId
     const supplierId = target === 'new' ? null : target._id
-    const input = {
-      ...formSnapshot,
-      name: formSnapshot.name.trim(),
-      phone: formSnapshot.phone?.trim() || undefined,
-      email: formSnapshot.email?.trim() || undefined,
-      address: formSnapshot.address?.trim() || undefined,
-      gstNumber: formSnapshot.gstNumber?.trim().toUpperCase() || undefined,
-      notes: formSnapshot.notes?.trim() || undefined,
-    }
+    const name = formSnapshot.name.trim()
+    const phone = formSnapshot.phone?.trim() ?? ''
+    const email = formSnapshot.email?.trim() ?? ''
+    const address = formSnapshot.address?.trim() ?? ''
+    const gstNumber = (formSnapshot.gstNumber?.trim() ?? '').toUpperCase()
+    const notes = formSnapshot.notes?.trim() ?? ''
     let validationError = ''
-    if (!input.name || input.name.length > 150) validationError = 'Supplier name is required and must be at most 150 characters.'
-    else if (input.email && (input.email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email))) validationError = 'Enter a valid email address (maximum 150 characters).'
-    else if (input.phone && input.phone.length > 20) validationError = 'Phone must be at most 20 characters.'
-    else if (input.address && input.address.length > 500) validationError = 'Address must be at most 500 characters.'
-    else if (input.notes && input.notes.length > 1000) validationError = 'Notes must be at most 1000 characters.'
-    else if (input.gstNumber && !gstPattern.test(input.gstNumber)) validationError = 'Enter a valid 15-character Indian GSTIN.'
+    if (!name || name.length > 150) validationError = 'Supplier name is required and must be at most 150 characters.'
+    else if (email && (email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) validationError = 'Enter a valid email address (maximum 150 characters).'
+    else if (phone && phone.length > 20) validationError = 'Phone must be at most 20 characters.'
+    else if (address && address.length > 500) validationError = 'Address must be at most 500 characters.'
+    else if (notes && notes.length > 1000) validationError = 'Notes must be at most 1000 characters.'
+    else if (gstNumber && !gstPattern.test(gstNumber)) validationError = 'Enter a valid 15-character Indian GSTIN.'
     if (validationError) {
       setFormError(validationError)
       finishOperation(operation)
@@ -257,10 +255,26 @@ function SupplierWorkspace({ scope, canManage, sessionKey }: { scope: SupplierSc
     setFormError('')
     try {
       if (mode === 'create') {
-        const createInput: SupplierInput = { name: input.name, phone: input.phone, email: input.email, address: input.address, gstNumber: input.gstNumber, notes: input.notes }
+        const createInput: SupplierInput = {
+          name,
+          phone: normalizeOptionalTextForCreate(phone),
+          email: normalizeOptionalTextForCreate(email),
+          address: normalizeOptionalTextForCreate(address),
+          gstNumber: normalizeOptionalTextForCreate(gstNumber),
+          notes: normalizeOptionalTextForCreate(notes),
+        }
         await createSupplier(shopId, createInput)
       } else if (supplierId) {
-        await updateSupplier(shopId, supplierId, input)
+        const updateInput: SupplierUpdateInput = {
+          name,
+          phone: normalizeOptionalTextForUpdate(phone),
+          email: normalizeOptionalTextForUpdate(email),
+          address: normalizeOptionalTextForUpdate(address),
+          gstNumber: normalizeOptionalTextForUpdate(gstNumber),
+          notes: normalizeOptionalTextForUpdate(notes),
+          status: formSnapshot.status,
+        }
+        await updateSupplier(shopId, supplierId, updateInput)
       }
       if (!isOperationCurrent(operation)) return
       success(mode === 'create' ? 'Supplier created.' : 'Supplier updated.')

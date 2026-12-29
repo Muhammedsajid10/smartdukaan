@@ -14,6 +14,14 @@ const gstNumberSchema = z
     }
   );
 
+const optionalUpdateText = (max: number, label: string) =>
+  z.string().trim().min(1, `${label} cannot be empty`).max(max).nullable().optional();
+
+const updateGstNumberSchema = gstNumberSchema
+  .refine((val) => val.length > 0, { message: 'GST number cannot be empty' })
+  .nullable()
+  .optional();
+
 export const createSupplierSchema = z.object({
   params: z.object({
     shopId: objectIdSchema,
@@ -38,11 +46,11 @@ export const updateSupplierSchema = z.object({
   body: z
     .object({
       name: z.string().trim().min(1, 'Supplier name cannot be empty').max(150).optional(),
-      phone: z.string().trim().max(20).optional(),
-      email: z.string().trim().email('Invalid email address').max(150).optional(),
-      address: z.string().trim().max(500).optional(),
-      gstNumber: gstNumberSchema.optional(),
-      notes: z.string().trim().max(1000).optional(),
+      phone: optionalUpdateText(20, 'Phone'),
+      email: z.string().trim().min(1, 'Email cannot be empty').email('Invalid email address').max(150).nullable().optional(),
+      address: optionalUpdateText(500, 'Address'),
+      gstNumber: updateGstNumberSchema,
+      notes: optionalUpdateText(1000, 'Notes'),
       status: z.enum(SUPPLIER_STATUSES).optional(),
     })
     .strict()
