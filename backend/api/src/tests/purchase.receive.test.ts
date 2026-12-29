@@ -1557,11 +1557,13 @@ describeSuite('Purchase Stock Receiving & Inventory Integration Tests (Phase 4C)
       await PurchaseService.confirmPurchase(shopId, pId, ownerUserId);
 
       // Record 2 receipts
+      const key1 = randomUUID();
+      const key2 = randomUUID();
       await request(app)
         .post(`/api/v1/shops/${shopId}/purchases/${pId}/receive`)
         .set('Authorization', `Bearer ${ownerToken}`)
         .send({
-          idempotencyKey: randomUUID(),
+          idempotencyKey: key1,
           items: [{ purchaseItemId: draft.items[0]._id.toHexString(), quantity: 3 }],
         });
 
@@ -1569,7 +1571,7 @@ describeSuite('Purchase Stock Receiving & Inventory Integration Tests (Phase 4C)
         .post(`/api/v1/shops/${shopId}/purchases/${pId}/receive`)
         .set('Authorization', `Bearer ${ownerToken}`)
         .send({
-          idempotencyKey: randomUUID(),
+          idempotencyKey: key2,
           items: [{ purchaseItemId: draft.items[0]._id.toHexString(), quantity: 4 }],
         });
 
@@ -1581,6 +1583,9 @@ describeSuite('Purchase Stock Receiving & Inventory Integration Tests (Phase 4C)
       expect(res.body.success).toBe(true);
       expect(res.body.data).toHaveLength(2);
       expect(res.body.data[0].receivedBy).toBeDefined();
+      const keys = res.body.data.map((r: { idempotencyKey?: string }) => r.idempotencyKey);
+      expect(keys).toContain(key1);
+      expect(keys).toContain(key2);
     });
   });
 

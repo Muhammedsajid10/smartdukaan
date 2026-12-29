@@ -8,7 +8,7 @@ import { useDemoStore } from '@/context/demo-store'
 import { useInitialLoad } from '@/hooks/use-initial-load'
 import { DEMO_TODAY } from '@/lib/constants'
 import { downloadCsv, formatDate, formatINR, inDateRange } from '@/lib/format'
-import { customerBalances, purchaseTotal, saleTotal } from '@/lib/metrics'
+import { customerBalances, saleTotal } from '@/lib/metrics'
 import { demoSuccess } from '@/lib/toast'
 
 export function ReportsPage() {
@@ -160,10 +160,6 @@ export function ReportsPage() {
               ))}
             </TableBody>
           </Table>
-          <p className="mt-2 text-[13px] text-muted-foreground">
-            Purchases in range are not listed here. Latest bill total{' '}
-            {shop.purchases[0] ? formatINR(purchaseTotal(shop.purchases[0])) : '—'}.
-          </p>
         </TabsContent>
       </Tabs>
     </>

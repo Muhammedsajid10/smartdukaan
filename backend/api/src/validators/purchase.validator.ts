@@ -6,6 +6,7 @@ import {
   ATTACHMENT_CATEGORIES,
 } from '../models/purchase.model.js';
 import { objectIdSchema } from './product.validator.js';
+import { isValidDateFilterValue } from '../utils/date-range.js';
 
 export const purchaseItemInputSchema = z
   .object({
@@ -86,7 +87,7 @@ export const updatePurchaseSchema = z.object({
   body: z
     .object({
       supplierId: objectIdSchema.nullable().optional(),
-      invoiceNumber: z.string().trim().max(100).optional(),
+      invoiceNumber: z.string().trim().min(1, 'Invoice number cannot be empty').max(100).nullable().optional(),
       purchaseDate: z
         .string()
         .trim()
@@ -96,7 +97,7 @@ export const updatePurchaseSchema = z.object({
         .optional(),
       taxMode: z.enum(TAX_MODES).optional(),
       items: z.array(purchaseItemInputSchema).optional(),
-      notes: z.string().trim().max(1000).optional(),
+      notes: z.string().trim().min(1, 'Notes cannot be empty').max(1000).nullable().optional(),
     })
     .strict()
     .refine((data) => Object.keys(data).length > 0, {
@@ -139,12 +140,12 @@ export const listPurchasesQuerySchema = z.object({
       from: z
         .string()
         .trim()
-        .refine((v) => !isNaN(Date.parse(v)), { message: 'Invalid from date' })
+        .refine((v) => isValidDateFilterValue(v), { message: 'Invalid from date' })
         .optional(),
       to: z
         .string()
         .trim()
-        .refine((v) => !isNaN(Date.parse(v)), { message: 'Invalid to date' })
+        .refine((v) => isValidDateFilterValue(v), { message: 'Invalid to date' })
         .optional(),
       page: z.coerce.number().int().min(1).default(1),
       limit: z.coerce.number().int().min(1).max(100).default(50),

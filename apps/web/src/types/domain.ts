@@ -105,23 +105,6 @@ export type Expense = {
   demo?: boolean
 }
 
-export type PurchaseLine = {
-  productId: string
-  qty: number
-  cost: number
-}
-
-export type Purchase = {
-  id: string
-  at: string
-  supplier: string
-  supplierPhone: string
-  billNo: string
-  source: MoneySource
-  lines: PurchaseLine[]
-  demo?: boolean
-}
-
 export type StockCountRecord = {
   id: string
   at: string
@@ -185,7 +168,6 @@ export type ShopBooks = {
   recharges: Recharge[]
   transfers: Transfer[]
   expenses: Expense[]
-  purchases: Purchase[]
   counts: StockCountRecord[]
   jobs: ServiceJob[]
   prints: PrintJob[]

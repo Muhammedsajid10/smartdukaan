@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Edit3, Plus, Search, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -35,7 +35,7 @@ function MemberStatus({ status }: { status: ShopMember['status'] }) {
 
 export function MemberManagementPage() {
   const { user } = useAuth()
-  const { activeShopId, members, membersLoading, membersError, addMember, updateMember, removeMember, shops } = useShopManagement()
+  const { activeShopId, membershipValid, isMembershipCurrent, members, membersLoading, membersError, loading, error, refresh, addMember, updateMember, removeMember, shops } = useShopManagement()
   const activeRole = shops.find(({ shop }) => shop._id === activeShopId)?.role
   const canView = activeRole === 'owner' || activeRole === 'admin' || activeRole === 'manager'
   const canManage = activeRole === 'owner' || activeRole === 'admin'
@@ -50,6 +50,41 @@ export function MemberManagementPage() {
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; role?: string }>({})
   const [submitting, setSubmitting] = useState(false)
+  const [previousMembershipValid, setPreviousMembershipValid] = useState(membershipValid)
+  const mountedRef = useRef(true)
+  const operationSeqRef = useRef(0)
+  const workspaceRef = useRef({ shopId: activeShopId })
+  const activeOperationRef = useRef<{ id: number; workspace: { shopId: string | null } } | null>(null)
+
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      activeOperationRef.current = null
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (workspaceRef.current.shopId === activeShopId) return
+    workspaceRef.current = { shopId: activeShopId }
+    setSubmitting(false)
+  }, [activeShopId])
+
+  function beginPageOperation() {
+    const operation = { id: ++operationSeqRef.current, workspace: workspaceRef.current }
+    activeOperationRef.current = operation
+    return operation
+  }
+
+  function isOperationCurrent(operation: { id: number; workspace: { shopId: string | null } }) {
+    return mountedRef.current && activeOperationRef.current?.id === operation.id && workspaceRef.current === operation.workspace
+  }
+
+  function finishOperation(operation: { id: number }) {
+    if (!mountedRef.current || activeOperationRef.current?.id !== operation.id) return
+    activeOperationRef.current = null
+    setSubmitting(false)
+  }
 
   const filteredMembers = useMemo(() => {
     const normalized = query.trim().toLowerCase()
@@ -57,7 +92,25 @@ export function MemberManagementPage() {
     return members.filter((member) => [member.userId.fullName, member.userId.email, member.userId.phone ?? '', member.role, member.status].some((value) => value.toLowerCase().includes(normalized)))
   }, [members, query])
 
+  if (previousMembershipValid !== membershipValid) {
+    setPreviousMembershipValid(membershipValid)
+    if (!membershipValid) {
+      setSubmitting(false)
+      setQuery('')
+      setAddOpen(false)
+      setEditMember(null)
+      setRemoveMemberTarget(null)
+      setEmail('')
+      setRole('')
+      setEditRole('staff')
+      setEditStatus('active')
+      setFormError('')
+      setFieldErrors({})
+    }
+  }
+
   async function submitAdd() {
+    if (!isMembershipCurrent()) return
     const normalizedEmail = email.trim().toLowerCase()
     const nextFieldErrors: typeof fieldErrors = {}
     if (!normalizedEmail) nextFieldErrors.email = 'This field is required.'
@@ -69,13 +122,16 @@ export function MemberManagementPage() {
       toast.error(Object.keys(nextFieldErrors).length > 1 ? 'Please correct the highlighted fields.' : Object.values(nextFieldErrors)[0])
       return
     }
+    const operation = beginPageOperation()
     setSubmitting(true)
     setFormError('')
     try {
-      await addMember({ email: normalizedEmail, role: role as Role })
+      const outcome = await addMember({ email: normalizedEmail, role: role as Role })
+      if (outcome.status === 'stale' || !isMembershipCurrent() || !isOperationCurrent(operation)) return
       setAddOpen(false)
       toast.success('Member added')
     } catch (reason: unknown) {
+      if (!isMembershipCurrent() || !isOperationCurrent(operation)) return
       if (reason instanceof AuthError && reason.validationMessages.some((message) => message.toLowerCase().includes('email'))) {
         const message = 'Please enter a valid email address.'
         setFieldErrors({ email: message })
@@ -85,40 +141,59 @@ export function MemberManagementPage() {
       }
       setFormError(memberErrorMessage(reason))
     } finally {
-      setSubmitting(false)
+      finishOperation(operation)
     }
   }
 
   async function submitEdit() {
-    if (!editMember) return
+    if (!editMember || !isMembershipCurrent()) return
+    const operation = beginPageOperation()
     setSubmitting(true)
     setFormError('')
     try {
-      await updateMember(editMember._id, { role: editRole, status: editStatus })
+      const outcome = await updateMember(editMember._id, { role: editRole, status: editStatus })
+      if (outcome.status === 'stale' || !isMembershipCurrent() || !isOperationCurrent(operation)) return
       setEditMember(null)
       toast.success('Member updated')
     } catch (reason: unknown) {
+      if (!isMembershipCurrent() || !isOperationCurrent(operation)) return
       setFormError(shopErrorMessage(reason))
     } finally {
-      setSubmitting(false)
+      finishOperation(operation)
     }
   }
 
   async function confirmRemove() {
-    if (!removeMemberTarget) return
+    if (!removeMemberTarget || !isMembershipCurrent()) return
+    const operation = beginPageOperation()
     setSubmitting(true)
     setFormError('')
     try {
-      await removeMember(removeMemberTarget._id)
+      const outcome = await removeMember(removeMemberTarget._id)
+      if (outcome.status === 'stale' || !isMembershipCurrent() || !isOperationCurrent(operation)) return
       setRemoveMemberTarget(null)
       toast.success('Member removed')
     } catch (reason: unknown) {
+      if (!isMembershipCurrent() || !isOperationCurrent(operation)) return
       setFormError(shopErrorMessage(reason))
     } finally {
-      setSubmitting(false)
+      finishOperation(operation)
     }
   }
 
+  if (!membershipValid) {
+    return (
+      <>
+        <PageHeader title="Member Management" description="Manage access to your selected shop." />
+        {loading ? <LoadingBlock label="Verifying shop access" /> : (
+          <>
+            <ErrorState title="Could not verify shop access" body={error ?? 'Shop membership could not be confirmed. Retry before managing members.'} />
+            <Button type="button" variant="outline" className="w-fit" onClick={() => void refresh()}>Retry shop access</Button>
+          </>
+        )}
+      </>
+    )
+  }
   if (!activeShopId) return <><PageHeader title="Member Management" description="Manage access to your selected shop." /><EmptyState title="No shop selected" body="Select an accessible shop before managing members." /></>
   if (!canView) return <><PageHeader title="Member Management" description="Manage access to your selected shop." /><ErrorState title="Permission denied" body="Only shop owners, admins, and managers can view members." /></>
 

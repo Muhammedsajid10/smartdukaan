@@ -2515,7 +2515,7 @@ export const openApiSpec = {
           "Supplier Management"
         ],
         "summary": "Update Supplier",
-        "description": "Updates supplier fields such as name, phone, address, GSTIN, or status.\n*Permission required:* `suppliers:manage` (owner, admin).",
+        "description": "Updates supplier fields such as name, phone, address, GSTIN, or status.\n*Optional text field semantics:* Omitted fields remain unchanged. Sending `null` clears the stored optional field. Non-empty strings are trimmed and stored. Empty or whitespace-only strings are rejected with HTTP 400.\n*Permission required:* `suppliers:manage` (owner, admin).",
         "security": [
           {
             "BearerAuth": []
@@ -2553,7 +2553,7 @@ export const openApiSpec = {
         },
         "responses": {
           "200": {
-            "description": "Supplier successfully updated.",
+            "description": "Supplier successfully updated. Cleared optional text fields are omitted from the response.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2563,7 +2563,7 @@ export const openApiSpec = {
             }
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Validation error, including empty or whitespace-only optional text values.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2729,18 +2729,18 @@ export const openApiSpec = {
             "name": "from",
             "in": "query",
             "required": false,
+            "description": "Inclusive lower bound on purchaseDate. Either a YYYY-MM-DD calendar date (start of that day in the shop's configured IANA timezone, falling back to Asia/Kolkata) or an ISO-8601 timestamp with explicit offset/Z (exact instant).",
             "schema": {
-              "type": "string",
-              "format": "date-time"
+              "type": "string"
             }
           },
           {
             "name": "to",
             "in": "query",
             "required": false,
+            "description": "Inclusive upper bound on purchaseDate. Either a YYYY-MM-DD calendar date (the whole day in the shop's configured IANA timezone, i.e. before the following local midnight) or an ISO-8601 timestamp with explicit offset/Z (exact instant).",
             "schema": {
-              "type": "string",
-              "format": "date-time"
+              "type": "string"
             }
           },
           {
@@ -2982,7 +2982,7 @@ export const openApiSpec = {
           "Purchase Management"
         ],
         "summary": "Update Purchase Draft",
-        "description": "Updates line items, tax mode, supplier, invoice number, or notes on an existing purchase.\n*Rules & Guards:*\n- Only purchases in `draft` status may be edited.\n- Editing is strictly rejected with HTTP 409 if a payment has already been recorded.\n*Permission required:* `purchases:edit` (owner, admin, manager).",
+        "description": "Updates line items, tax mode, supplier, invoice number, or notes on an existing purchase.\n*Rules & Guards:*\n- Only purchases in `draft` status may be edited.\n- Editing is strictly rejected with HTTP 409 if a payment has already been recorded.\n- Optional `invoiceNumber` and `notes` accept `null` to clear the stored value; omitted fields remain unchanged. Empty or whitespace-only strings are rejected with HTTP 400.\n- Setting `supplierId` to `null` clears both the supplier link and the cached `supplierName` in the same update.\n*Permission required:* `purchases:edit` (owner, admin, manager).",
         "security": [
           {
             "BearerAuth": []
@@ -3020,7 +3020,7 @@ export const openApiSpec = {
         },
         "responses": {
           "200": {
-            "description": "Purchase draft updated.",
+            "description": "Purchase draft updated. Cleared optional fields are omitted and a cleared supplier returns supplierId as null with no supplierName.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3030,7 +3030,7 @@ export const openApiSpec = {
             }
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Validation error, including empty or whitespace-only optional text values.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5827,7 +5827,7 @@ export const openApiSpec = {
       },
       "UpdateSupplierInput": {
         "type": "object",
-        "description": "At least one field must be provided for update",
+        "description": "At least one field must be provided for update. Optional text fields accept null to clear the stored value; omitted fields remain unchanged. Empty or whitespace-only strings are rejected with HTTP 400.",
         "properties": {
           "name": {
             "type": "string",
@@ -5837,29 +5837,44 @@ export const openApiSpec = {
           },
           "phone": {
             "type": "string",
+            "nullable": true,
+            "minLength": 1,
             "maxLength": 20,
+            "description": "Send null to clear the stored phone number.",
             "example": "+919876543210"
           },
           "email": {
             "type": "string",
             "format": "email",
+            "nullable": true,
+            "minLength": 1,
             "maxLength": 150,
+            "description": "Send null to clear the stored email address.",
             "example": "sales@keralamobiles.com"
           },
           "address": {
             "type": "string",
+            "nullable": true,
+            "minLength": 1,
             "maxLength": 500,
+            "description": "Send null to clear the stored address.",
             "example": "MG Road, Ernakulam, Kerala 682016"
           },
           "gstNumber": {
             "type": "string",
+            "nullable": true,
             "pattern": "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$",
+            "minLength": 1,
             "maxLength": 20,
+            "description": "Send null to clear the stored GSTIN.",
             "example": "32ABCDE1234F1Z5"
           },
           "notes": {
             "type": "string",
+            "nullable": true,
+            "minLength": 1,
             "maxLength": 1000,
+            "description": "Send null to clear the stored notes.",
             "example": "Updated credit terms to Net 30"
           },
           "status": {
@@ -6128,17 +6143,21 @@ export const openApiSpec = {
       },
       "UpdatePurchaseInput": {
         "type": "object",
-        "description": "At least one field must be provided. Allowed only while purchase is in 'draft' status and unpaid.",
+        "description": "At least one field must be provided. Allowed only while purchase is in 'draft' status and unpaid. Optional text fields accept null to clear the stored value; omitted fields remain unchanged. Empty or whitespace-only strings are rejected with HTTP 400. Setting supplierId to null clears both the supplier link and cached supplierName.",
         "properties": {
           "supplierId": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{24}$",
             "nullable": true,
+            "description": "Send null to clear the supplier link and cached supplierName.",
             "example": "6725ea1b2c3d4e5f6a7b8c01"
           },
           "invoiceNumber": {
             "type": "string",
+            "nullable": true,
+            "minLength": 1,
             "maxLength": 100,
+            "description": "Send null to clear the stored invoice number.",
             "example": "INV-2026-8812-REV1"
           },
           "purchaseDate": {
@@ -6162,7 +6181,10 @@ export const openApiSpec = {
           },
           "notes": {
             "type": "string",
+            "nullable": true,
+            "minLength": 1,
             "maxLength": 1000,
+            "description": "Send null to clear the stored notes.",
             "example": "Revised quantity after vendor confirmation"
           }
         }
@@ -6348,6 +6370,7 @@ export const openApiSpec = {
               },
               "supplierName": {
                 "type": "string",
+                "description": "Cached supplier name. Omitted after the purchase is updated to have no supplier.",
                 "example": "Kerala Mobile Distributors Pvt Ltd"
               },
               "invoiceNumber": {

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { PageHeader, SelectField, StatusBadge, TextField } from '@/components/shared/common'
+import { ErrorState, LoadingBlock, PageHeader, SelectField, StatusBadge, TextField } from '@/components/shared/common'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useTheme } from '@/context/theme-context'
 import { useShopManagement } from '@/context/shop-context'
@@ -31,11 +31,14 @@ export function SettingsPage() {
   const {
     activeShop,
     activeShopId,
+    membershipValid,
+    isMembershipCurrent,
     members,
     loading,
     membersLoading,
     error,
     membersError,
+    refresh,
     updateShop,
     createShop,
     addMember,
@@ -56,6 +59,45 @@ export function SettingsPage() {
   const [createError, setCreateError] = useState('')
   const [createFieldErrors, setCreateFieldErrors] = useState<{ name?: string; phone?: string; email?: string }>({})
   const [submitting, setSubmitting] = useState(false)
+  const [previousMembershipValid, setPreviousMembershipValid] = useState(membershipValid)
+  const mountedRef = useRef(true)
+  const operationSeqRef = useRef(0)
+  const workspaceRef = useRef({ shopId: activeShopId })
+  const activeOperationRef = useRef<{ id: number; workspace: { shopId: string | null } } | null>(null)
+
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      activeOperationRef.current = null
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (workspaceRef.current.shopId === activeShopId) return
+    workspaceRef.current = { shopId: activeShopId }
+    setSubmitting(false)
+  }, [activeShopId])
+
+  function beginPageOperation() {
+    const operation = { id: ++operationSeqRef.current, workspace: workspaceRef.current }
+    activeOperationRef.current = operation
+    return operation
+  }
+
+  function isOperationOwner(operation: { id: number }) {
+    return mountedRef.current && activeOperationRef.current?.id === operation.id
+  }
+
+  function isOperationCurrent(operation: { id: number; workspace: { shopId: string | null } }) {
+    return isOperationOwner(operation) && workspaceRef.current === operation.workspace
+  }
+
+  function finishOperation(operation: { id: number }) {
+    if (!isOperationOwner(operation)) return
+    activeOperationRef.current = null
+    setSubmitting(false)
+  }
 
   useEffect(() => {
     if (!activeShop) return
@@ -70,8 +112,26 @@ export function SettingsPage() {
     setProfileFieldErrors({})
   }, [activeShop])
 
+  if (previousMembershipValid !== membershipValid) {
+    setPreviousMembershipValid(membershipValid)
+    if (!membershipValid) {
+      setSubmitting(false)
+      setCreateOpen(false)
+      setCreateError('')
+      setCreateFieldErrors({})
+      setNewShop({ name: '', phone: '', email: '', address: '' })
+      setProfileError('')
+      setProfileFieldErrors({})
+      setMemberEmail('')
+      setMemberRole('')
+      setMemberEmailError('')
+      setMemberRoleError('')
+      setTeamError('')
+    }
+  }
+
   async function saveProfile() {
-    if (submitting) return
+    if (submitting || !isMembershipCurrent()) return
     const email = profile.email.trim()
     const phone = profile.phone.trim()
     const fieldErrors: typeof profileFieldErrors = {}
@@ -85,9 +145,10 @@ export function SettingsPage() {
       return
     }
     setProfileFieldErrors({})
+    const operation = beginPageOperation()
     setSubmitting(true)
     try {
-      await updateShop({
+      const outcome = await updateShop({
         name: profile.name.trim(),
         phone: profile.phone.trim() || undefined,
         email: profile.email.trim() || undefined,
@@ -95,9 +156,11 @@ export function SettingsPage() {
         currency: profile.currency.trim().toUpperCase(),
         timezone: profile.timezone.trim(),
       })
+      if (outcome.status === 'stale' || !isOperationCurrent(operation) || !isMembershipCurrent()) return
       setProfileError('')
       success('Shop updated successfully.')
     } catch (reason: unknown) {
+      if (!isOperationCurrent(operation) || !isMembershipCurrent()) return
       if (reason instanceof AuthError && reason.validationMessages.some((message) => message.toLowerCase().includes('email'))) {
         const message = 'Please enter a valid email address.'
         setProfileFieldErrors({ email: message })
@@ -109,7 +172,7 @@ export function SettingsPage() {
       setProfileError(message)
       demoError(message)
     } finally {
-      setSubmitting(false)
+      finishOperation(operation)
     }
   }
 
@@ -129,7 +192,7 @@ export function SettingsPage() {
   }
 
   async function addTeamMember() {
-    if (submitting) return
+    if (submitting || !isMembershipCurrent()) return
     const email = memberEmail.trim().toLowerCase()
     const emailError = !email
       ? 'Please enter an email address.'
@@ -141,15 +204,18 @@ export function SettingsPage() {
     setMemberRoleError(roleError)
     setTeamError('')
     if (emailError || roleError) return
+    const operation = beginPageOperation()
     setSubmitting(true)
     try {
-      await addMember({ email, role: memberRole as Role })
+      const outcome = await addMember({ email, role: memberRole as Role })
+      if (outcome.status === 'stale' || !isOperationCurrent(operation) || !isMembershipCurrent()) return
       setMemberEmail('')
       setMemberEmailError('')
       setMemberRole('')
       setMemberRoleError('')
       success('Team member added')
     } catch (reason: unknown) {
+      if (!isOperationCurrent(operation) || !isMembershipCurrent()) return
       let hasFieldError = false
       if (reason instanceof AuthError) {
         const emailMessage = reason.validationErrors.email?.[0]
@@ -167,31 +233,36 @@ export function SettingsPage() {
       setTeamError(hasFieldError ? '' : message)
       if (!hasFieldError) demoError(message)
     } finally {
-      setSubmitting(false)
+      finishOperation(operation)
     }
   }
 
   async function changeMember(memberId: string, role: Role) {
+    if (!isMembershipCurrent()) return
+    const workspace = workspaceRef.current
     try {
-      await updateMember(memberId, { role })
+      const outcome = await updateMember(memberId, { role })
+      if (outcome.status === 'stale' || !mountedRef.current || !isMembershipCurrent() || workspaceRef.current !== workspace) return
       success('Member role updated')
     } catch (reason: unknown) {
-      demoError(shopErrorMessage(reason))
+      if (mountedRef.current && isMembershipCurrent() && workspaceRef.current === workspace) demoError(shopErrorMessage(reason))
     }
   }
 
   async function deleteMember(memberId: string) {
-    if (!window.confirm('Remove this member from the shop?')) return
+    if (!isMembershipCurrent() || !window.confirm('Remove this member from the shop?')) return
+    const workspace = workspaceRef.current
     try {
-      await removeMember(memberId)
+      const outcome = await removeMember(memberId)
+      if (outcome.status === 'stale' || !mountedRef.current || !isMembershipCurrent() || workspaceRef.current !== workspace) return
       success('Member removed')
     } catch (reason: unknown) {
-      demoError(shopErrorMessage(reason))
+      if (mountedRef.current && isMembershipCurrent() && workspaceRef.current === workspace) demoError(shopErrorMessage(reason))
     }
   }
 
   async function submitCreateShop() {
-    if (submitting) return
+    if (submitting || !isMembershipCurrent()) return
     const fieldErrors: typeof createFieldErrors = {}
     const email = newShop.email.trim()
     const phone = newShop.phone.trim()
@@ -205,9 +276,10 @@ export function SettingsPage() {
       return
     }
     setCreateFieldErrors({})
+    const operation = beginPageOperation()
     setSubmitting(true)
     try {
-      await createShop({
+      const created = await createShop({
         name: newShop.name.trim(),
         phone: newShop.phone.trim() || undefined,
         email: newShop.email.trim() || undefined,
@@ -215,11 +287,15 @@ export function SettingsPage() {
         currency: 'INR',
         timezone: 'Asia/Kolkata',
       })
+      if (!isOperationOwner(operation)) return
+      if (!isMembershipCurrent()) return
+      if (!isOperationCurrent(operation) && workspaceRef.current.shopId !== created._id) return
       setNewShop({ name: '', phone: '', email: '', address: '' })
       setCreateError('')
       setCreateOpen(false)
       success('Shop created successfully.')
     } catch (reason: unknown) {
+      if (!isOperationOwner(operation) || !isMembershipCurrent() || !isOperationCurrent(operation)) return
       if (reason instanceof AuthError && reason.validationMessages.some((message) => message.toLowerCase().includes('email'))) {
         const message = 'Please enter a valid email address.'
         setCreateFieldErrors({ email: message })
@@ -231,8 +307,22 @@ export function SettingsPage() {
       setCreateError(message)
       demoError(message)
     } finally {
-      setSubmitting(false)
+      finishOperation(operation)
     }
+  }
+
+  if (!membershipValid) {
+    return (
+      <>
+        <PageHeader title="Settings" description="Shop profile, team access, and preferences." />
+        {loading ? <LoadingBlock label="Verifying shop access" /> : (
+          <>
+            <ErrorState title="Could not verify shop access" body={error ?? 'Shop membership could not be confirmed. Retry before managing shop settings.'} />
+            <Button type="button" variant="outline" className="w-fit" onClick={() => void refresh()}>Retry shop access</Button>
+          </>
+        )}
+      </>
+    )
   }
 
   return (

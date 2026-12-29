@@ -190,6 +190,92 @@ describe('Supplier Request Validators (Phase 4A)', () => {
       const result = updateSupplierSchema.safeParse(payload);
       expect(result.success).toBe(false);
     });
+
+    it('2.6 should accept explicit null for every clearable optional text field', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID, supplierId: VALID_SUPPLIER_ID },
+        body: {
+          phone: null,
+          email: null,
+          address: null,
+          gstNumber: null,
+          notes: null,
+        },
+      };
+
+      const result = updateSupplierSchema.safeParse(payload);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body).toEqual({
+          phone: null,
+          email: null,
+          address: null,
+          gstNumber: null,
+          notes: null,
+        });
+      }
+    });
+
+    it('2.7 should trim valid update strings and normalize GST number casing', () => {
+      const payload = {
+        params: { shopId: VALID_SHOP_ID, supplierId: VALID_SUPPLIER_ID },
+        body: {
+          phone: '  +919876543210  ',
+          email: '  sales@example.com  ',
+          address: '  New Address  ',
+          gstNumber: '  32abcde1234f1z5  ',
+          notes: '  Updated notes  ',
+        },
+      };
+
+      const result = updateSupplierSchema.safeParse(payload);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body).toEqual({
+          phone: '+919876543210',
+          email: 'sales@example.com',
+          address: 'New Address',
+          gstNumber: '32ABCDE1234F1Z5',
+          notes: 'Updated notes',
+        });
+      }
+    });
+
+    it('2.8 should reject empty or whitespace-only values for clearable optional fields', () => {
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes'] as const) {
+        for (const value of ['', '   ']) {
+          const result = updateSupplierSchema.safeParse({
+            params: { shopId: VALID_SHOP_ID, supplierId: VALID_SUPPLIER_ID },
+            body: { [field]: value },
+          });
+          expect(result.success, `${field} should reject ${JSON.stringify(value)}`).toBe(false);
+        }
+      }
+    });
+
+    it('2.9 should keep required and non-clearable update fields non-nullable', () => {
+      for (const body of [
+        { name: null },
+        { name: '   ' },
+        { status: null },
+      ]) {
+        const result = updateSupplierSchema.safeParse({
+          params: { shopId: VALID_SHOP_ID, supplierId: VALID_SUPPLIER_ID },
+          body,
+        });
+        expect(result.success).toBe(false);
+      }
+    });
+
+    it('2.10 should keep create schema optional fields non-nullable', () => {
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes'] as const) {
+        const result = createSupplierSchema.safeParse({
+          params: { shopId: VALID_SHOP_ID },
+          body: { name: 'Strict Create Supplier', [field]: null },
+        });
+        expect(result.success, `${field} should remain non-nullable on create`).toBe(false);
+      }
+    });
   });
 
   describe('3. listSuppliersQuerySchema', () => {

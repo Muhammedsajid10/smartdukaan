@@ -14,6 +14,9 @@ import type {
   PurchaseItemInput,
   ReceivePurchaseInput,
 } from '../validators/purchase.validator.js';
+import { resolveDateRangeFilter } from '../utils/date-range.js';
+
+export { resolveDateRangeFilter as buildPurchaseDateFilter };
 
 /**
  * Custom error factory for domain errors.
@@ -135,7 +138,10 @@ export function computePurchaseTotals(
 async function resolveSupplier(
   shopObjectId: mongoose.Types.ObjectId,
   supplierId?: string | null
-): Promise<{ supplierObjectId: mongoose.Types.ObjectId | null; supplierName?: string }> {
+): Promise<
+  | { supplierObjectId: mongoose.Types.ObjectId; supplierName: string }
+  | { supplierObjectId: null; supplierName: undefined }
+> {
   if (!supplierId) {
     return { supplierObjectId: null, supplierName: undefined };
   }
@@ -298,7 +304,8 @@ export async function createPurchase(
  */
 export async function listPurchases(
   shopId: string,
-  query?: ListPurchasesQuery
+  query?: ListPurchasesQuery,
+  timeZone?: string
 ): Promise<ListPurchasesResult> {
   const shopObjectId = new mongoose.Types.ObjectId(shopId);
   const page = Math.max(1, query?.page ?? 1);
@@ -318,13 +325,10 @@ export async function listPurchases(
   }
 
   if (query?.from || query?.to) {
-    filter.purchaseDate = {};
-    if (query.from) {
-      filter.purchaseDate.$gte = new Date(query.from);
-    }
-    if (query.to) {
-      filter.purchaseDate.$lte = new Date(query.to);
-    }
+    // Date-only bounds resolve in the authorized shop's timezone (Asia/Kolkata
+    // fallback); explicit timestamps stay exact instants. Throws
+    // InvalidDateRangeError (INVALID_DATE_RANGE) for empty/reversed intervals.
+    filter.purchaseDate = resolveDateRangeFilter(query.from, query.to, timeZone);
   }
 
   const [purchases, total] = await Promise.all([
@@ -410,6 +414,7 @@ export async function updatePurchase(
   const updateSet: Record<string, any> = {
     updatedBy: userObjectId,
   };
+  const updateUnset: Record<string, ''> = {};
 
   if (input.supplierId !== undefined) {
     const { supplierObjectId, supplierName } = await resolveSupplier(
@@ -417,11 +422,16 @@ export async function updatePurchase(
       input.supplierId
     );
     updateSet.supplierId = supplierObjectId;
-    updateSet.supplierName = supplierName;
+    if (supplierObjectId === null) {
+      updateUnset.supplierName = '';
+    } else {
+      updateSet.supplierName = supplierName;
+    }
   }
 
   if (input.invoiceNumber !== undefined) {
-    updateSet.invoiceNumber = input.invoiceNumber?.trim() || undefined;
+    if (input.invoiceNumber === null) updateUnset.invoiceNumber = '';
+    else updateSet.invoiceNumber = input.invoiceNumber.trim();
   }
 
   if (input.purchaseDate !== undefined) {
@@ -429,7 +439,8 @@ export async function updatePurchase(
   }
 
   if (input.notes !== undefined) {
-    updateSet.notes = input.notes?.trim() || undefined;
+    if (input.notes === null) updateUnset.notes = '';
+    else updateSet.notes = input.notes.trim();
   }
 
   const effectiveTaxMode = input.taxMode || purchase.taxMode;
@@ -471,6 +482,9 @@ export async function updatePurchase(
     updateSet.grandTotalPaise = totals.grandTotalPaise;
   }
 
+  const update: Record<string, any> = { $set: updateSet };
+  if (Object.keys(updateUnset).length > 0) update.$unset = updateUnset;
+
   // F-01: Atomic conditional update with database-level guards
   const updatedPurchase = await Purchase.findOneAndUpdate(
     {
@@ -479,9 +493,7 @@ export async function updatePurchase(
       status: 'draft',
       'payment.status': { $ne: 'paid' },
     },
-    {
-      $set: updateSet,
-    },
+    update,
     { returnDocument: 'after' }
   )
     .populate('supplierId', 'name')

@@ -238,8 +238,81 @@ describeSuite('Auth & Shop API Integration Tests', () => {
       expect(res.status).toBe(401);
       expect(res.body.error).toContain('reuse detected');
     });
-  });
 
+    let cookieSessionRefresh = '';
+
+    it('3.3 should rotate cookie-based refresh token when request body is empty object {}', async () => {
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'sajid@smartdukaan.test',
+          password: 'TestPass123!',
+        });
+      expect(loginRes.status).toBe(200);
+      const loginCookie = loginRes.headers['set-cookie'];
+      expect(Array.isArray(loginCookie)).toBe(true);
+      const rawCookie = (loginCookie as string[]).find((c) => c.startsWith('sd_refresh='));
+      expect(rawCookie).toBeDefined();
+      cookieSessionRefresh = rawCookie!.split('=')[1].split(';')[0];
+
+      const origin = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', origin)
+        .set('Cookie', [`sd_refresh=${cookieSessionRefresh}`])
+        .send({});
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.accessToken).toBeDefined();
+
+      const cookie = res.headers['set-cookie'];
+      if (Array.isArray(cookie)) {
+        const refreshCookie = cookie.find((c: string) => c.startsWith('sd_refresh='));
+        if (refreshCookie) {
+          cookieSessionRefresh = refreshCookie.split('=')[1].split(';')[0];
+        }
+      }
+    });
+
+    it('3.4 should rotate cookie-based refresh token on bodyless POST without Content-Type', async () => {
+      const origin = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', origin)
+        .set('Cookie', [`sd_refresh=${cookieSessionRefresh}`]);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.accessToken).toBeDefined();
+
+      const cookie = res.headers['set-cookie'];
+      if (Array.isArray(cookie)) {
+        const refreshCookie = cookie.find((c: string) => c.startsWith('sd_refresh='));
+        if (refreshCookie) {
+          cookieSessionRefresh = refreshCookie.split('=')[1].split(';')[0];
+        }
+      }
+    });
+
+    it('3.5 should return 401 when refresh is called without cookie or body refreshToken', async () => {
+      const origin = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', origin)
+        .send({});
+
+      expect(res.status).toBe(401);
+    });
+
+    it('3.6 should still enforce trusted origin on refresh requests', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Origin', 'https://untrusted.example.com')
+        .set('Cookie', [`sd_refresh=${cookieSessionRefresh}`])
+        .send({});
+
+      expect(res.status).toBe(403);
+    });
+  });
   describe('4. Multi-Tenant Shop Isolation', () => {
     let shopB_OwnerToken: string;
     let shopB_Id: string;

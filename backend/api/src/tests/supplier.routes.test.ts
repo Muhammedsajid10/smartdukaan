@@ -327,6 +327,10 @@ describeSuite('Supplier Routes & RBAC Integration Tests (Phase 4A)', () => {
         shopId: shopAId,
         name: 'Supplier To Update',
         phone: '+919123456789',
+        email: 'original@example.com',
+        address: 'Original Address',
+        gstNumber: '32ABCDE1234F1Z5',
+        notes: 'Original notes',
         createdBy: ownerUser._id,
         updatedBy: ownerUser._id,
       });
@@ -364,6 +368,62 @@ describeSuite('Supplier Routes & RBAC Integration Tests (Phase 4A)', () => {
         .send({ name: 'Cashier Attempt' });
 
       expect(res.status).toBe(403);
+    });
+
+    it('4.4 should reject empty or whitespace-only optional text with 400 and leave stored values unchanged', async () => {
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes']) {
+        const res = await request(app)
+          .patch(`/api/v1/shops/${shopAId}/suppliers/${updateSupplierId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ [field]: '   ' });
+
+        expect(res.status, `${field} should be rejected`).toBe(400);
+        expect(res.body.success).toBe(false);
+      }
+
+      const stored = await Supplier.findById(updateSupplierId).lean();
+      expect(stored?.name).toBe('Updated Supplier Name via HTTP');
+      expect(stored?.phone).toBe('+919123456789');
+      expect(stored?.email).toBe('original@example.com');
+      expect(stored?.address).toBe('Original Address');
+      expect(stored?.gstNumber).toBe('32ABCDE1234F1Z5');
+      expect(stored?.notes).toBe('Added via PATCH');
+    });
+
+    it('4.5 should clear optional text fields with explicit null while preserving name', async () => {
+      const res = await request(app)
+        .patch(`/api/v1/shops/${shopAId}/suppliers/${updateSupplierId}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          phone: null,
+          email: null,
+          address: null,
+          gstNumber: null,
+          notes: null,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.name).toBe('Updated Supplier Name via HTTP');
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes']) {
+        expect(res.body.data, `${field} should be absent from response`).not.toHaveProperty(field);
+      }
+
+      const stored = await Supplier.findById(updateSupplierId).lean();
+      expect(stored?.name).toBe('Updated Supplier Name via HTTP');
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes']) {
+        expect(stored, `${field} should be removed from storage`).not.toHaveProperty(field);
+      }
+    });
+
+    it('4.6 should keep non-clearable fields non-nullable on update', async () => {
+      for (const body of [{ name: null }, { status: null }]) {
+        const res = await request(app)
+          .patch(`/api/v1/shops/${shopAId}/suppliers/${updateSupplierId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send(body);
+        expect(res.status).toBe(400);
+      }
     });
   });
 

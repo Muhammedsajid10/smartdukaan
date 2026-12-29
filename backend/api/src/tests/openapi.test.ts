@@ -289,6 +289,50 @@ describe('OpenAPI Specification Verification (Phase 4E)', () => {
       expect(receiveInput.properties.idempotencyKey.format).toBe('uuid');
       expect(receiveInput.properties.items.type).toBe('array');
     });
+
+    it('7.6 should document clearable update-only nullable fields with non-empty string constraints', () => {
+      const schemas = openApiSpec.components.schemas as any;
+
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes']) {
+        expect(schemas.UpdateSupplierInput.properties[field].nullable).toBe(true);
+        expect(schemas.UpdateSupplierInput.properties[field].minLength).toBe(1);
+      }
+      expect(schemas.UpdateSupplierInput.properties.name.nullable).toBeUndefined();
+      expect(schemas.UpdateSupplierInput.properties.status.nullable).toBeUndefined();
+
+      for (const field of ['invoiceNumber', 'notes']) {
+        expect(schemas.UpdatePurchaseInput.properties[field].nullable).toBe(true);
+        expect(schemas.UpdatePurchaseInput.properties[field].minLength).toBe(1);
+      }
+      expect(schemas.UpdatePurchaseInput.properties.supplierId.nullable).toBe(true);
+      expect(schemas.UpdatePurchaseInput.properties.purchaseDate.nullable).toBeUndefined();
+      expect(schemas.UpdatePurchaseInput.properties.taxMode.nullable).toBeUndefined();
+
+      for (const field of ['phone', 'email', 'address', 'gstNumber', 'notes']) {
+        expect(schemas.SupplierInput.properties[field].nullable).toBeUndefined();
+      }
+      for (const field of ['invoiceNumber', 'notes']) {
+        expect(schemas.CreatePurchaseInput.properties[field].nullable).toBeUndefined();
+      }
+    });
+
+    it('7.7 should document omitted/null/valid-string PATCH semantics and supplierName cache clearing', () => {
+      const schemas = openApiSpec.components.schemas as any;
+      const supplierPatch = (openApiSpec.paths as any)['/shops/{shopId}/suppliers/{supplierId}'].patch;
+      const purchasePatch = (openApiSpec.paths as any)['/shops/{shopId}/purchases/{purchaseId}'].patch;
+
+      expect(supplierPatch.description).toContain('Omitted fields remain unchanged');
+      expect(supplierPatch.description).toContain('Sending `null` clears');
+      expect(supplierPatch.description).toContain('Empty or whitespace-only strings are rejected with HTTP 400');
+      expect(supplierPatch.responses['400'].description).toContain('whitespace-only');
+
+      expect(purchasePatch.description).toContain('Optional `invoiceNumber` and `notes` accept `null` to clear');
+      expect(purchasePatch.description).toContain('omitted fields remain unchanged');
+      expect(purchasePatch.description).toContain('cached `supplierName` in the same update');
+      expect(purchasePatch.description).toContain('rejected with HTTP 400');
+      expect(schemas.UpdatePurchaseInput.description).toContain('supplier link and cached supplierName');
+      expect(schemas.PurchaseResponse.properties.data.properties.supplierName.description).toContain('Omitted');
+    });
   });
 
   describe('8. Swagger JSON Serving Endpoint', () => {

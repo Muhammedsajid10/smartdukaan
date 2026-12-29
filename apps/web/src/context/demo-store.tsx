@@ -14,7 +14,6 @@ import {
   recordCount,
   recordExpense,
   recordPrint,
-  recordPurchase,
   recordRecharge,
   recordTransfer,
   reopenDay,
@@ -27,7 +26,6 @@ import {
   type AiConfirmRow,
   type NewJobInput,
   type NewPrintInput,
-  type NewPurchaseInput,
   type NewRechargeInput,
   type NewSaleInput,
   type NewTransferInput,
@@ -45,7 +43,6 @@ type DemoContextValue = {
     addProduct: (input: ProductInput) => ReturnType<typeof addProduct>
     updateProduct: (id: string, input: ProductInput) => ReturnType<typeof updateProduct>
     completeSale: (input: NewSaleInput) => ReturnType<typeof completeSale>
-    recordPurchase: (input: NewPurchaseInput) => ReturnType<typeof recordPurchase>
     recordCount: (input: { productId: string; countedQty: number; reason: string }) => ReturnType<typeof recordCount>
     applyAiDraft: (rows: AiConfirmRow[]) => ReturnType<typeof applyAiDraft>
     recordRecharge: (input: NewRechargeInput) => ReturnType<typeof recordRecharge>
@@ -101,7 +98,6 @@ export function DemoStoreProvider({ children }: { children?: ReactNode }) {
         addProduct: (input) => apply(addProduct(draft(), input)),
         updateProduct: (id, input) => apply(updateProduct(draft(), id, input)),
         completeSale: (input) => apply(completeSale(draft(), input)),
-        recordPurchase: (input) => apply(recordPurchase(draft(), input)),
         recordCount: (input) => apply(recordCount(draft(), input)),
         applyAiDraft: (rows) => apply(applyAiDraft(draft(), rows)),
         recordRecharge: (input) => apply(recordRecharge(draft(), input)),

@@ -16,7 +16,6 @@ import type {
   MoneySource,
   PrintJob,
   Product,
-  Purchase,
   Recharge,
   RechargeStatus,
   Sale,
@@ -210,50 +209,6 @@ export function completeSale(draft: Draft, input: NewSaleInput): ActionOutcome<S
       : shop.ledger
 
   return success(draft, { ...shop, products, sales: [record, ...shop.sales], ledger }, record)
-}
-
-export type NewPurchaseInput = {
-  supplier: string
-  supplierPhone: string
-  billNo: string
-  source: MoneySource
-  at: string
-  lines: { productId: string; qty: number; cost: number }[]
-}
-
-export function recordPurchase(draft: Draft, input: NewPurchaseInput): ActionOutcome<Purchase> {
-  if (input.source === 'cash') {
-    const blocked = closed(draft.shop)
-    if (blocked) return blocked
-  }
-  if (input.supplier.trim().length < 2) return { ok: false, message: 'Enter the supplier name.' }
-  if (input.billNo.trim().length < 2) return { ok: false, message: 'Enter the supplier bill number.' }
-  if (input.lines.length === 0) return { ok: false, message: 'Add at least one product line.' }
-  const seen = new Set<string>()
-  for (const line of input.lines) {
-    if (seen.has(line.productId)) return { ok: false, message: 'Each product can appear once on the bill.' }
-    seen.add(line.productId)
-    const product = productById(draft.shop, line.productId)
-    if (!product) return { ok: false, message: 'Choose a product from this shop.' }
-    if (!Number.isInteger(line.qty) || line.qty < 1) return { ok: false, message: 'Received quantity must be at least 1.' }
-    if (line.cost < 0) return { ok: false, message: 'Cost cannot be negative.' }
-  }
-  const purchase: Purchase = {
-    id: newId('pur'),
-    at: input.at || demoNow(),
-    supplier: input.supplier.trim(),
-    supplierPhone: input.supplierPhone.trim(),
-    billNo: input.billNo.trim(),
-    source: input.source,
-    lines: input.lines.map((line) => ({ ...line, cost: roundMoney(line.cost) })),
-    demo: true,
-  }
-  const products = draft.shop.products.map((product) => {
-    const line = purchase.lines.find((row) => row.productId === product.id)
-    if (!line || product.stockStatus !== 'verified' || product.stockQty === null) return product
-    return { ...product, stockQty: product.stockQty + line.qty, costPrice: line.cost }
-  })
-  return success(draft, { ...draft.shop, products, purchases: [purchase, ...draft.shop.purchases] }, purchase)
 }
 
 export function recordCount(
@@ -702,4 +657,3 @@ export function addTeamMember(data: DemoData, input: { name: string; email: stri
   const member: TeamMember = { id: newId('u'), name: input.name.trim(), email, role: input.role, demo: true }
   return { ok: true, data: { ...data, team: [...data.team, member] }, result: member }
 }
-
